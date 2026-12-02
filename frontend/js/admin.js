@@ -6,6 +6,8 @@ let roomsCacheTime = 0;
 let roomsRequest = null;
 let roomTimeRequest = null;
 let statisticsRequest = null;
+let addressesLoad = 0;
+let teamAnswersLoad = 0;
 let adminPageReady = false;
 let adminPageSuspended = false;
 const roomsPoll = window.gameNetwork.poll(() => loadRooms(true), 5000);
@@ -52,7 +54,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.adminEnquiries?.init();
     loadInitialData().catch(error => console.error('Initial admin data:', error));
     adminPageReady = true;
-    if (window.location.hash === '#player-management') switchTab('playerManagement');
+    if (!window.adminWorkspace && window.location.hash === '#player-management') switchTab('playerManagement');
     updateAdminPolling();
 });
 
@@ -92,64 +94,15 @@ function checkAdminAuth() {
     return true;
 }
 
+function canOpenAdminTab(tabName, adminLevel = currentUser?.admin_level) {
+    return adminLevel === 'super_admin' ||
+        !['users', 'scenarios', 'permissions', 'backup', 'enquiries'].includes(tabName);
+}
+
 function setupAdminInterface(adminLevel) {
-    console.log('Setting up admin interface for level:', adminLevel);
-    console.log('Current user object:', currentUser);
-    
-    // Проверяем, существует ли вкладка backup в DOM
-    const backupTab = document.querySelector('[data-tab="backup"]');
-    console.log('Backup tab found in DOM:', backupTab);
-    
-    const sidebar = document.querySelector('.sidebar');
-    const navLinks = sidebar.querySelectorAll('.nav-link');
-    
-    // Список вкладок, которые должны быть скрыты для обычных админов
-    const restrictedTabs = ['users', 'scenarios', 'permissions', 'backup', 'enquiries'];
-    
-    if (adminLevel !== 'super_admin') {
-        console.log('Hiding restricted tabs for regular admin');
-        // Скрываем вкладки для обычных админов
-        restrictedTabs.forEach(tabName => {
-            const tabLink = document.querySelector(`[data-tab="${tabName}"]`);
-            if (tabLink) {
-                tabLink.style.display = 'none';
-            }
-            
-            // Скрываем соответствующий контент
-            const tabContent = document.getElementById(`${tabName}-tab`);
-            if (tabContent) {
-                tabContent.style.display = 'none';
-            }
-        });
-        
-        // Если первая вкладка скрыта, показываем первую доступную
-        const firstVisibleTab = sidebar.querySelector('.nav-link:not([style*="display: none"])');
-        if (firstVisibleTab) {
-            firstVisibleTab.classList.add('active');
-            const tabName = firstVisibleTab.dataset.tab;
-            document.getElementById(`${tabName}-tab`).style.display = 'block';
-        }
-    } else {
-        console.log('Showing all tabs for super admin');
-        // Для супер-админа показываем все вкладки
-        restrictedTabs.forEach(tabName => {
-            const tabLink = document.querySelector(`[data-tab="${tabName}"]`);
-            console.log(`Processing tab: ${tabName}, found:`, tabLink);
-            if (tabLink) {
-                tabLink.style.display = '';
-                tabLink.style.visibility = 'visible';
-                tabLink.style.opacity = '1';
-                console.log(`Showing tab: ${tabName}`);
-                console.log(`Tab ${tabName} computed styles:`, {
-                    display: window.getComputedStyle(tabLink).display,
-                    visibility: window.getComputedStyle(tabLink).visibility,
-                    opacity: window.getComputedStyle(tabLink).opacity
-                });
-            } else {
-                console.log(`Tab not found: ${tabName}`);
-            }
-        });
-    }
+    document.querySelectorAll('[data-ws-super]').forEach(node => {
+        node.hidden = adminLevel !== 'super_admin';
+    });
 }
 
 
@@ -570,7 +523,7 @@ async function exportAddressBook() {
 
 function setupEventListeners() {
     // Tab navigation
-    document.querySelectorAll('.sidebar .nav-link').forEach(link => {
+    document.querySelectorAll('.sidebar .nav-link[data-tab]').forEach(link => {
         link.addEventListener('click', (e) => {
             e.preventDefault();
             const tab = e.target.closest('.nav-link').dataset.tab;
@@ -632,8 +585,7 @@ function switchTab(tabName) {
         else if (window.location.hash === '#player-management') window.history?.replaceState(null, '', window.location.pathname+window.location.search);
     }
     // Проверяем, доступна ли вкладка для текущего админа
-    const restrictedTabs = ['users', 'scenarios', 'permissions', 'backup', 'enquiries'];
-    if (currentUser.admin_level !== 'super_admin' && restrictedTabs.includes(tabName)) {
+    if (!canOpenAdminTab(tabName)) {
         showMessage('У вас нет доступа к этой вкладке', 'warning');
         return;
     }
@@ -642,7 +594,7 @@ function switchTab(tabName) {
     document.querySelectorAll('.sidebar .nav-link').forEach(link => {
         link.classList.remove('active');
     });
-    document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+    document.querySelector(`[data-tab="${tabName}"]`)?.classList.add('active');
 
     // Show selected tab content
     document.querySelectorAll('.tab-content').forEach(tab => {
@@ -662,8 +614,6 @@ function switchTab(tabName) {
     } else if (tabName === 'rooms') {
         loadRooms(true);
         ensureRoomScenarioOptions();
-    } else if (tabName === 'houses') {
-        window.adminHouses?.load();
     } else if (tabName === 'answers') {
         populateAnswersRoomSelect();
     } else if (tabName === 'permissions') {
@@ -675,8 +625,6 @@ function switchTab(tabName) {
         });
     } else if (tabName === 'addressBook') {
         loadAddressBookSectionsAndEntries();
-    } else if (tabName === 'playerManagement') {
-        window.adminPlayers?.load();
     } else if (tabName === 'enquiries') {
         window.adminEnquiries?.load();
     }
@@ -707,7 +655,7 @@ async function loadInitialData() {
     if (document.getElementById('statistics-tab')?.style.display === 'block') loadStatistics();
     ensureRoomScenarioOptions();
     if (roomsCache) displayRooms(roomsCache);
-    populateAnswersRoomSelect();
+    if (!window.adminWorkspace) populateAnswersRoomSelect();
 }
 
 // Users management
@@ -749,14 +697,15 @@ function displayUsers(users) {
     tbody.innerHTML = users.map(user => `
         <tr>
             <td>${user.id}</td>
-            <td>${user.username}</td>
+            <td>${escapeHtml(user.username)}</td>
             <td>
                 <span class="badge ${user.is_admin ? 'bg-danger' : 'bg-secondary'}">
-                    ${user.is_admin ? 'Администратор' : 'Пользователь'}
+                    ${user.admin_level === 'super_admin' ? 'Главный администратор' : user.is_admin ? 'Организатор' : 'Пользователь'}
                 </span>
             </td>
             <td>${new Date(user.created_at).toLocaleDateString('ru-RU')}</td>
             <td class="table-actions">
+                ${user.is_admin && user.admin_level !== 'super_admin' ? `<button type="button" class="btn btn-sm btn-outline-primary" data-ws-account="${user.id}">Доступ к делам</button>` : ''}
                 <button class="btn btn-sm btn-outline-danger" onclick="deleteUser(${user.id})" ${user.id === currentUser.id ? 'disabled' : ''}>
                     <i class="fas fa-trash"></i>
                 </button>
@@ -855,14 +804,11 @@ function displayScenarios(scenarios) {
     tbody.innerHTML = scenarios.map(scenario => `
         <tr>
             <td>${scenario.id}</td>
-            <td>${scenario.name}</td>
-            <td>${scenario.description || '-'}</td>
+            <td>${escapeHtml(scenario.name)}</td>
+            <td>${escapeHtml(scenario.description || '—')}</td>
             <td>${new Date(scenario.created_at).toLocaleDateString('ru-RU')}</td>
             <td class="table-actions">
-                <button class="btn btn-sm btn-outline-primary me-1" onclick="editScenario(${scenario.id})" title="Настроить дело, брифинг и вопросы">
-                    <i class="fas fa-edit" aria-hidden="true"></i> Настроить
-                </button>
-                ${window.adminWorkspace ? `<button class="btn btn-sm btn-outline-secondary me-1" onclick="adminWorkspace.openScenes(${scenario.id})">Сцены</button>` : ''}
+                <button class="btn btn-sm btn-outline-primary me-1" type="button" data-ws-case="${scenario.id}">Открыть дело</button>
                 <button class="btn btn-sm btn-outline-danger" onclick="deleteScenario(${scenario.id})" title="Удалить сценарий" aria-label="Удалить сценарий">
                     <i class="fas fa-trash" aria-hidden="true"></i>
                 </button>
@@ -1286,6 +1232,7 @@ async function deleteScenario(scenarioId) {
 
 // Addresses management
 async function loadAddressesForScenario() {
+    const request = ++addressesLoad;
     const scenarioId = document.getElementById('viewAddressScenario').value;
     const addressesTable = document.getElementById('addressesTable');
     
@@ -1306,6 +1253,7 @@ async function loadAddressesForScenario() {
         if (response.ok) {
             const data = await response.json();
             const addresses = data.addresses || [];
+            if (request !== addressesLoad) return;
             
             if (addresses.length === 0) {
                 currentScenarioAddresses = [];
@@ -1318,6 +1266,7 @@ async function loadAddressesForScenario() {
                         return { ...address, hasChoices };
                     })
                 );
+                if (request !== addressesLoad) return;
                 addressesTable.innerHTML = addressesWithChoices.map(address => {
                     const isCafe = !!(address.is_internet_cafe === true || address.is_internet_cafe === 1 || address.is_internet_cafe === '1');
                     return `
@@ -1408,10 +1357,12 @@ function populateScenarioDropdowns() {
 function populateExportScenarioSelect() {
     const sel = document.getElementById('exportScenarioSelect');
     if (!sel) return;
+    const previous = sel.value;
     const options = (typeof scenarios !== 'undefined' && scenarios.length)
-        ? scenarios.map(s => `<option value="${s.id}">${s.name}</option>`).join('')
+        ? scenarios.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('')
         : '';
     sel.innerHTML = '<option value="">Выберите сценарий...</option>' + options;
+    if (Array.from(sel.options).some(option => option.value === previous)) sel.value = previous;
 }
 
 function ensureStatsScenarioOptions() {
@@ -1547,7 +1498,7 @@ async function fetchRooms(forceRefresh) {
             return true;
         }
         
-        const res = await authFetch(`${API_BASE}/rooms`);
+        const res = await authFetch(`${API_BASE}/rooms${window.adminWorkspace ? '?workspace=1' : ''}`);
         if (!res.ok) throw new Error('Failed to load rooms');
         const data = await res.json();
 
@@ -1587,14 +1538,14 @@ function displayRooms(rooms) {
         return `
         <tr>
             <td>${r.id}</td>
-            <td>${escapeHtml(r.name)} ${r.archived_at ? '<span class="badge bg-secondary">В архиве</span> ' : ''}${r.is_test ? '<span class="badge bg-info text-dark">Тестовая</span>' : ''}${r.state === 'paused' ? ' <span class="badge bg-warning text-dark">На паузе</span>' : ''}</td>
+            <td><button class="ws-text-button ws-room-name" type="button" data-ws-room="${r.id}">${escapeHtml(r.name)}</button> ${r.archived_at ? '<span class="badge bg-secondary">В архиве</span> ' : ''}${r.is_test ? '<span class="badge bg-info text-dark">Тестовая</span>' : r.is_shared ? '<span class="badge bg-info text-dark">Общая</span>' : ''}</td>
             <td style="color: var(--noir-cream) !important;">${r.is_test
                 ? `<select class="form-select form-select-sm" aria-label="Сценарий тестовой комнаты" onchange="changeTestRoomScenario(${r.id}, this.value)">${scenarios.map(s => `<option value="${s.id}" ${String(s.id) === String(r.scenario_id) ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}</select>`
                 : escapeHtml(scenarioName)}</td>
-            <td>${r.game_start_time ? new Date(r.game_start_time).toLocaleString('ru-RU') : '-'}</td>
+            <td>${escapeHtml(({running:'Идёт игра',pending:'Ожидает старта',paused:'На паузе',finished:'Завершена'})[r.state] || '—')}</td>
             <td>${r.is_test || r.duration_seconds === 0 ? 'Без таймера' : `${Math.floor((r.duration_seconds||3600)/60)} мин.`}</td>
             <td class="table-actions room-actions"><div class="room-actions-controls">
-                ${r.is_test ? `<button class="btn btn-sm btn-primary me-1" onclick="enterTestRoom(${r.id})" title="Войти в тестовую комнату"><i class="fas fa-sign-in-alt me-1"></i>Войти</button>` : `
+                ${r.is_test ? `<button class="btn btn-sm btn-primary me-1" onclick="enterTestRoom(${r.id})" title="Войти в тестовую комнату"><i class="fas fa-sign-in-alt me-1"></i>Войти</button>` : r.is_shared ? '' : `
                 <div class="btn-group btn-group-sm" role="group">
                     <button class="btn btn-outline-success" title="${r.state === 'paused' ? 'Продолжить' : 'Старт'}" onclick="${r.state === 'paused' ? 'resumeRoom' : 'startRoom'}(${r.id})" ${r.state === 'running' || r.state === 'finished' ? 'disabled' : ''}>
                         <i class="fas fa-play"></i>
@@ -1606,13 +1557,13 @@ function displayRooms(rooms) {
                         <i class="fas fa-stop"></i>
                     </button>
                 </div>`}
-                ${r.is_test || r.state === 'finished' ? '' : `<button class="btn btn-sm btn-outline-light" onclick="copyRoomInvite(${r.id})" title="Ссылка для друзей">Ссылка</button>`}
-                ${r.is_test || r.duration_seconds === 0 || r.state === 'finished' ? '' : `<button class="btn btn-sm btn-outline-warning" onclick="openRoomTimeDialog(${r.id})" title="Добавить время" aria-label="Добавить время"><i class="fas fa-clock" aria-hidden="true"></i></button>`}
+                ${r.is_test || r.is_shared || r.state === 'finished' ? '' : `<button class="btn btn-sm btn-outline-light" onclick="copyRoomInvite(${r.id})" title="Ссылка для друзей">Ссылка</button>`}
+                ${r.is_test || r.is_shared || r.duration_seconds === 0 || r.state === 'finished' ? '' : `<button class="btn btn-sm btn-outline-warning" onclick="openRoomTimeDialog(${r.id})" title="Добавить время" aria-label="Добавить время"><i class="fas fa-clock" aria-hidden="true"></i></button>`}
                 ${r.is_test || r.is_shared ? '' : `<button class="btn btn-sm btn-outline-primary" onclick="viewRoomUsers(${r.id})"><i class="fas fa-users"></i></button>`}
                 <button class="btn btn-sm btn-outline-primary" onclick="setRoomArchived(${r.id}, ${!r.archived_at})" title="${r.archived_at ? 'Восстановить из архива' : 'Архивировать комнату'}" aria-label="${r.archived_at ? 'Восстановить из архива' : 'Архивировать комнату'}"><i class="fas fa-${r.archived_at ? 'box-open' : 'archive'}" aria-hidden="true"></i></button>
-                <button class="btn btn-sm btn-outline-danger" onclick="deleteRoom(${r.id})" title="Удалить комнату">
+                ${Number(r.created_by) === Number(currentUser?.id) ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteRoom(${r.id})" title="Удалить комнату">
                     <i class="fas fa-trash"></i>
-                </button>
+                </button>` : ''}
             </div></td>
         </tr>
     `;
@@ -1707,8 +1658,10 @@ async function enterTestRoom(roomId) {
 function populateRoomsForUsers(rooms) {
     const select = document.getElementById('roomSelectForUsers');
     if (!select) return;
-    const opts = rooms.filter(r => !r.is_test).map(r => `<option value="${r.id}">${escapeHtml(r.name)} (#${r.id})</option>`).join('');
+    const previous = select.value;
+    const opts = rooms.filter(r => !r.is_test && !r.is_shared).map(r => `<option value="${r.id}">${escapeHtml(r.name)} (#${r.id})</option>`).join('');
     select.innerHTML = '<option value="">Выберите комнату...</option>' + opts;
+    if (previous) select.value = previous;
 }
 
 async function startRoom(roomId) {
@@ -1777,6 +1730,7 @@ function viewRoomUsers(roomId) {
     const select = document.getElementById('roomSelectForUsers');
     if (select) {
         select.value = String(roomId);
+        loadRoomUsers(roomId);
     }
 }
 
@@ -2233,13 +2187,13 @@ function logout() {
 }
 
 // ===== Answers Functions =====
-async function loadRoomAnswers() {
-    const roomId = document.getElementById('answersRoomSelect').value;
+async function loadRoomAnswers(roomId = document.getElementById('answersRoomSelect').value) {
     if (!roomId) {
         showMessage('Выберите комнату', 'warning');
         return;
     }
 
+    const request = ++teamAnswersLoad;
     try {
         const token = localStorage.getItem('token');
         const response = await fetch(`${API_BASE}/questions/room/${roomId}/answers`, {
@@ -2254,12 +2208,14 @@ async function loadRoomAnswers() {
         }
 
         const data = await response.json();
+        if (request !== teamAnswersLoad) return;
         displayRoomAnswers(data);
         
         // Показываем контент
         document.getElementById('answersContent').style.display = 'block';
         
     } catch (error) {
+        if (request !== teamAnswersLoad) return;
         console.error('Error loading room answers:', error);
         showMessage('Ошибка загрузки ответов: ' + error.message, 'danger');
     }
@@ -2377,9 +2333,9 @@ function displayRoomAnswers(data) {
                 html += `
                     <tr>
                         <td>${new Date(trip.attempted_at).toLocaleString('ru-RU')}</td>
-                        <td><span class="badge bg-primary">${trip.district}</span> ${trip.house_number}</td>
+                        <td><span class="badge bg-primary">${escapeHtml(trip.district)}</span> ${escapeHtml(trip.house_number)}</td>
                         <td><i class="fas ${resultIcon} ${resultClass}"></i> ${resultText}</td>
-                        <td>${trip.address_description || '-'}</td>
+                        <td>${escapeHtml(trip.address_description || '—')}</td>
                     </tr>
                 `;
             });
@@ -2439,14 +2395,17 @@ async function populateAnswersRoomSelect() {
         const select = document.getElementById('answersRoomSelect');
         
         // Очищаем и добавляем опции
+        const previous = select.value;
         select.innerHTML = '<option value="">Выберите комнату...</option>';
         
-        data.rooms.forEach(room => {
+        data.rooms.filter(room => !room.is_shared).forEach(room => {
             const option = document.createElement('option');
             option.value = room.id;
             option.textContent = `${room.is_test ? 'Тестовая · ' : ''}#${room.id} ${room.name} (${room.scenario_name})`;
             select.appendChild(option);
         });
+        const activeRoom = window.adminWorkspace?.selectedAnswersRoom() || previous;
+        if (Array.from(select.options).some(option => option.value === activeRoom)) select.value = activeRoom;
         
     } catch (error) {
         console.error('Error loading rooms for answers:', error);
@@ -2466,7 +2425,9 @@ async function loadPermissions() {
         
         if (response.ok) {
             const data = await response.json();
-            const permissions = data.permissions || [];
+            const target = window.adminWorkspace?.selectedAccount();
+            const permissions = (data.permissions || []).filter(permission =>
+                !target || String(permission.admin_id) === target);
             
             const table = document.getElementById('permissionsTable');
             if (permissions.length === 0) {
@@ -2474,10 +2435,10 @@ async function loadPermissions() {
             } else {
                 table.innerHTML = permissions.map(permission => `
                     <tr>
-                        <td>${permission.admin_username}</td>
-                        <td>${permission.scenario_name}</td>
+                        <td>${escapeHtml(permission.admin_username)}</td>
+                        <td>${escapeHtml(permission.scenario_name)}</td>
                         <td>${new Date(permission.granted_at).toLocaleDateString('ru-RU')}</td>
-                        <td>${permission.granted_by_username}</td>
+                        <td>${escapeHtml(permission.granted_by_username)}</td>
                         <td class="table-actions">
                             <button class="btn btn-sm btn-outline-danger" onclick="revokePermission(${permission.admin_id}, ${permission.scenario_id})">
                                 <i class="fas fa-trash"></i> Отозвать
@@ -2502,7 +2463,7 @@ async function populatePermissionDropdowns() {
         const token = localStorage.getItem('token');
         
         // Загружаем админов
-        const adminsResponse = await fetch(`${API_BASE}/super-admin/admins`, {
+        const adminsResponse = await fetch(`${API_BASE}/admin/users`, {
             headers: {
                 'Authorization': `Bearer ${token}`
             }
@@ -2513,12 +2474,19 @@ async function populatePermissionDropdowns() {
             const adminSelect = document.getElementById('permissionAdmin');
             adminSelect.innerHTML = '<option value="">Выберите админа...</option>';
             
-            adminsData.admins.forEach(admin => {
+            adminsData.users.filter(user => user.is_admin && user.admin_level !== 'super_admin').forEach(admin => {
                 const option = document.createElement('option');
                 option.value = admin.id;
                 option.textContent = admin.username;
                 adminSelect.appendChild(option);
             });
+            const target = window.adminWorkspace?.selectedAccount();
+            adminSelect.value = target || '';
+            adminSelect.disabled = Boolean(target);
+            const title = document.getElementById('wsAccountTitle');
+            if (title) title.textContent = target
+                ? (adminSelect.selectedOptions[0]?.textContent || 'Организатор недоступен')
+                : 'Доступ к делам';
         }
         
         // Загружаем сценарии
@@ -2575,6 +2543,7 @@ async function handleGrantPermission(e) {
         if (response.ok) {
             showMessage('Разрешение успешно выдано', 'success');
             e.target.reset();
+            if (window.adminWorkspace?.selectedAccount()) document.getElementById('permissionAdmin').value = adminId;
             loadPermissions();
         } else {
             showMessage(data.error || 'Ошибка выдачи разрешения', 'danger');

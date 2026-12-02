@@ -195,11 +195,32 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
     return {room:{id:r.id,name:r.name,title:scenario?.name,owner_name:owner?.username||null},...(await publicSummary(id)),ai_start_available:!!(await missingAiQuestions(query,r,f)),ai_details:aiJob?{...aiJob,result:aiJob.result?JSON.parse(aiJob.result):null}:null,settings_revision:f.settings_revision,questions:JSON.parse(f.questions).map(q=>({id:Number(q.id),question_text:q.question_text,criteria:q.criteria||(q.ai_rule?require('./borrowedTimeGrading').describeRule(q.ai_rule):''),answer_text:latest.get(Number(q.id))||'',grade:grades.find(g=>Number(g.question_id)===Number(q.id))?.grade??null,comment:grades.find(g=>Number(g.question_id)===Number(q.id))?.comment||''}))};
   }
   async function reviews(admin,filters={}){
-    staff(admin);const status=String(filters.status||'pending_review');if(!['pending_review','graded','all'].includes(status))fail(400,'Неизвестный статус проверки');
+    staff(admin);
+    if(filters.summary==='1'){
+      const scope=chief(admin)?'':'AND r.created_by=$1';
+      const row=await one(query,`SELECT COUNT(*) AS pending FROM player_room_scoring f
+        JOIN rooms r ON r.id=f.room_id WHERE r.state='finished' AND r.game_start_time IS NOT NULL
+        AND f.review_status='pending_review' ${scope}`,chief(admin)?[]:[admin.id]);
+      return {pending:Number(row.pending)};
+    }
+    const status=String(filters.status||'pending_review');
+    if(!['pending_review','manual','ai','graded','all'].includes(status))fail(400,'Неизвестный статус проверки');
     const accessible=(await query('SELECT r.id,r.created_by FROM rooms r JOIN player_room_scoring f ON f.room_id=r.id WHERE r.is_test=FALSE')).rows.filter(r=>chief(admin)||Number(r.created_by)===Number(admin.id));
     for(const r of accessible){const room=await roomSync(r.id);if(room?.state==='finished')await finalize(r.id);}
-    const rows=(await query(`SELECT f.room_id,f.review_status,f.trips,f.points,f.max_points,f.max_fee,f.fee,f.revision,r.name AS team_name,r.created_by,s.name AS title,a.username AS owner_name FROM player_room_scoring f JOIN rooms r ON r.id=f.room_id JOIN scenarios s ON s.id=r.scenario_id LEFT JOIN shared_rooms h ON h.room_id=r.id LEFT JOIN player_accounts a ON a.id=h.owner_account_id WHERE r.state='finished' AND r.game_start_time IS NOT NULL ORDER BY r.id DESC`)).rows;
-    return {items:rows.filter(r=>(chief(admin)||Number(r.created_by)===Number(admin.id))&&(status==='all'||r.review_status===status))};
+    const rows=(await query(`SELECT f.room_id,f.review_status,f.trips,f.points,f.max_points,f.max_fee,f.fee,f.revision,
+      r.name AS team_name,r.created_by,s.name AS title,a.username AS owner_name,ai.status AS ai_status
+      FROM player_room_scoring f JOIN rooms r ON r.id=f.room_id JOIN scenarios s ON s.id=r.scenario_id
+      LEFT JOIN shared_rooms h ON h.room_id=r.id LEFT JOIN player_accounts a ON a.id=h.owner_account_id
+      LEFT JOIN player_ai_reviews ai ON ai.room_id=r.id
+      WHERE r.state='finished' AND r.game_start_time IS NOT NULL ORDER BY r.id DESC`)).rows;
+    return {items:rows.filter(r=>{
+      if(!chief(admin)&&Number(r.created_by)!==Number(admin.id))return false;
+      if(status==='ai'||status==='manual'){
+        const aiActive=['queued','processing'].includes(r.ai_status);
+        return r.review_status==='pending_review'&&aiActive===(status==='ai');
+      }
+      return status==='all'||r.review_status===status;
+    })};
   }
   async function saveReview(admin,id,body={}){
     await roomAccess(admin,id);mutation(body);if(typeof body.publish!=='boolean')fail(400,'Укажите действие проверки');

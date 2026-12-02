@@ -101,6 +101,10 @@ const enterTestRoom = async (req, res) => {
 const listRooms = async (req, res) => {
   try {
     const rooms = await Room.listByAdmin(req.user.id);
+    if (req.query?.workspace === '1' && req.user.admin_level === 'super_admin') {
+      rooms.push(...await require('../services/playerRuntime').cabinet.admin.otherSharedRooms(req.user));
+      rooms.sort((first, second) => Number(second.id) - Number(first.id));
+    }
     const currentRooms = await Promise.all(rooms.map(room =>
       room.state === 'running' && !room.is_test ? syncRoomTimer(room.id, room) : room
     ));

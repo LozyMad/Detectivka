@@ -4,7 +4,7 @@
  const byId=id=>document.getElementById(id),escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const api=async(path,body)=>{const res=await fetch('/api/player/admin/manage/scoring'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(20000)});const data=await res.json();if(!res.ok)throw new Error(data.error||'Не удалось выполнить действие');return data;};
  const message=(id,text)=>{byId(id).textContent=text||'';byId(id).hidden=!text;};
- let selected=null,detailSequence=0,listSequence=0;const pending=new Map();
+ let selected=null,detailSequence=0,listSequence=0,reviewItems=[];const pending=new Map();
  function preview(){
   const form=byId('review-detail').querySelector('form');if(!form||!selected)return;
   const values=[...form.querySelectorAll('[data-grade]')].map(el=>el.value===''?null:Number(el.value));const done=values.filter(v=>v!==null).length,points=values.reduce((s,v)=>s+(v||0),0);
@@ -13,10 +13,27 @@
   form.querySelector('[data-preview]').textContent='Предварительный гонорар: '+fee.toLocaleString('ru-RU');
   form.querySelector('[data-progress]').textContent=`Оценено ${done} из ${values.length} · ${points} из ${selected.max_points} баллов за ответы`;
  }
+ function renderList(){
+  const search=(byId('review-search')?.value||'').trim().toLocaleLowerCase('ru');
+  const items=reviewItems.filter(r=>[r.title,r.team_name,r.owner_name,r.room_id].join(' ').toLocaleLowerCase('ru').includes(search));
+  byId('review-list').innerHTML=items.length?items.map(r=>{
+   const state=r.review_status==='graded'?'Гонорар: '+Number(r.fee||0).toLocaleString('ru-RU')
+    :['queued','processing'].includes(r.ai_status)?'ИИ проверяет':'Нужна ручная проверка';
+   return `<button class="review-choice" type="button" data-room="${r.room_id}" aria-pressed="${selected?.room.id===r.room_id}"><strong>${escape(r.team_name)}</strong><small>${escape(r.title)} · №${r.room_id}</small><small>${escape(r.owner_name||'Комната организатора')} · поездки: ${r.trips??0}</small><small>${state}</small></button>`;
+  }).join(''):'<p class="muted">По этим фильтрам результатов нет.</p>';
+ }
  async function loadList(){
-  const seq=++listSequence;try{const data=await api('/reviews?status='+byId('review-status').value);if(seq!==listSequence)return;
-   byId('review-list').innerHTML=data.items.length?data.items.map(r=>`<button class="review-choice" type="button" data-room="${r.room_id}" aria-pressed="${selected?.room.id===r.room_id}"><strong>${escape(r.title)}</strong><small>${escape(r.team_name)} · №${r.room_id}</small><small>${escape(r.owner_name||'Комната организатора')} · поездки: ${r.trips??0}</small><small>${r.review_status==='graded'?'Гонорар: '+Number(r.fee||0).toLocaleString('ru-RU'):'Ожидает проверки'}</small></button>`).join(''):'<p class="muted">Нет комнат с этим статусом.</p>';
-  }catch(e){message('review-error',e.message);}
+  const seq=++listSequence;
+  try{
+   const data=await api('/reviews?status='+byId('review-status').value);
+   if(seq!==listSequence)return;
+   reviewItems=data.items;renderList();
+  }catch(e){if(seq===listSequence)message('review-error',e.message);}
+ }
+ function clear(){
+  detailSequence++;selected=null;
+  byId('review-detail').innerHTML='<p class="muted">Выберите комнату для проверки.</p>';
+  renderList();
  }
  async function open(id,scroll=true){
   const seq=++detailSequence;message('review-error','');try{const data=await api('/reviews/'+id);if(seq!==detailSequence)return;selected=data;
@@ -24,7 +41,11 @@
    byId('review-list').querySelectorAll('[data-room]').forEach(el=>el.setAttribute('aria-pressed',String(Number(el.dataset.room)===data.room.id)));preview();if(scroll&&innerWidth<850)byId('review-detail').scrollIntoView({behavior:'smooth',block:'start'});
   }catch(e){message('review-error',e.message);}
  }
- byId('review-list').addEventListener('click',e=>{const btn=e.target.closest('[data-room]');if(btn)open(Number(btn.dataset.room));});
+ byId('review-list').addEventListener('click',e=>{
+  const btn=e.target.closest('[data-room]');if(!btn)return;
+  if(window.adminWorkspace)window.adminWorkspace.openReview(btn.dataset.room);
+  else open(Number(btn.dataset.room));
+ });
  byId('review-detail').addEventListener('click',async e=>{
   const button=e.target.closest('[data-start-ai]');if(!button||!selected)return;
   const id=selected.room.id,revision=selected.revision;
@@ -39,6 +60,7 @@
   }catch(error){message('review-error',error.message);}finally{button.disabled=false;}
  });
  byId('review-detail').addEventListener('change',preview);byId('review-status').addEventListener('change',loadList);
+ byId('review-search')?.addEventListener('input',renderList);
  byId('review-refresh').addEventListener('click',async()=>{await loadList();if(selected)await open(selected.room.id,false);});
  byId('review-detail').addEventListener('submit',async e=>{
   e.preventDefault();const form=e.target,publish=e.submitter?.value==='publish';message('review-error','');message('review-notice','');
@@ -47,6 +69,10 @@
   const path='/reviews/'+form.dataset.room,signature=path+JSON.stringify(body);if(!pending.has(signature))pending.set(signature,crypto.randomUUID());body.request_key=pending.get(signature);const buttons=[...form.querySelectorAll('[type=submit]')];buttons.forEach(b=>b.disabled=true);
   try{const result=await api(path,body);pending.delete(signature);message('review-notice',publish?'Гонорар опубликован: '+result.calculation.fee.toLocaleString('ru-RU')+'.':'Черновик сохранён. Игрок пока не видит эти изменения.');await open(Number(form.dataset.room),false);await loadList();}catch(error){message('review-error',error.message);}finally{buttons.forEach(b=>b.disabled=false);}
  });
- window.adminReviews={open};
- await loadList();const room=Number(new URLSearchParams(location.search).get('room'));if(Number.isSafeInteger(room)&&room>0)await open(room,false);
+ window.adminReviews={open,clear,loadList};
+ if(!window.adminWorkspace){
+  await loadList();
+  const room=Number(new URLSearchParams(location.search).get('room'));
+  if(Number.isSafeInteger(room)&&room>0)await open(room,false);
+ }
 })();

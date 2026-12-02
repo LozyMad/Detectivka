@@ -4,12 +4,11 @@ let backupBusy = false;
 
 function setBackupBusy(value) {
   backupBusy = value;
-  document.querySelectorAll('#backup-tab button, #backup-tab input, #backup-tab select').forEach(element => { element.disabled = value; });
+  document.querySelectorAll('#backup-tab button, #backup-tab input, #backup-tab select, #wsExportCase').forEach(element => { element.disabled = value; });
 }
 
-async function exportScenarios() {
+async function exportScenarios(scenarioId = document.getElementById('exportScenarioSelect')?.value) {
   if (backupBusy) return;
-  const scenarioId = document.getElementById('exportScenarioSelect')?.value;
   if (!scenarioId) { showMessage('Выберите сценарий для экспорта', 'warning'); return; }
   setBackupBusy(true);
   try {

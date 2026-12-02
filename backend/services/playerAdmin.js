@@ -75,6 +75,14 @@ function createPlayerAdmin({query:rawQuery, transaction:rawTransaction, roomSync
     const scenario=await one(query,'SELECT name FROM scenarios WHERE id=$1',[r.scenario_id]);
     return {scoring:await scoring.publicSummary(id),room:{...r,title:scenario?.name,remaining_seconds:remainingSeconds(r)},owner,run:run||null,invite_path:r.state==='finished'?null:'/room#'+link.invite_token,notes:link.notes,answers_submitted:!!link.answers_submitted,questions:questions.map(q=>({...q,answer_text:answers.get(Number(q.id))||''})),journal:await journal(admin,{room_id:id})};
   }
+  async function otherSharedRooms(admin) {
+    staff(admin);
+    if (!superAdmin(admin)) return [];
+    return (await query(`SELECT r.*, s.name AS scenario_name
+      FROM rooms r JOIN shared_rooms h ON h.room_id=r.id
+      JOIN scenarios s ON s.id=r.scenario_id
+      WHERE r.created_by<>$1 AND NOT EXISTS (SELECT 1 FROM house_teams t WHERE t.room_id=r.id)`,[admin.id])).rows;
+  }
   function mutation(body) {
     const reason=typeof body.reason==='string'?body.reason.trim():'';if(reason.length<3||reason.length>500)fail(400,'Укажите причину: от 3 до 500 символов');
     if(typeof body.request_key!=='string'||!/^[\w-]{16,100}$/.test(body.request_key))fail(400,'Некорректный идентификатор запроса');
@@ -154,6 +162,6 @@ function createPlayerAdmin({query:rawQuery, transaction:rawTransaction, roomSync
     staff(admin);
     return (await query(`SELECT j.id,j.admin_name,j.action,j.account_id,j.room_id,j.reason,j.payload,j.created_at FROM player_admin_audit j WHERE ($2='' OR j.account_id=$2) AND ($3=0 OR j.room_id=$3) AND (${superAdmin(admin)?'1=1':"EXISTS (SELECT 1 FROM rooms r WHERE r.id=j.room_id AND r.created_by=$1) OR (j.action='scoring_settings' AND j.admin_id=$1)"}) ORDER BY j.created_at DESC,j.id DESC LIMIT 100`,[admin.id,filters.account_id||'',Number(filters.room_id)||0])).rows.map(j=>({...j,payload:JSON.parse(j.payload)}));
   }
-  return {init,players,player,rooms,room,grant,control,journal,setHouses(service){houses=service;}};
+  return {init,players,player,rooms,room,otherSharedRooms,grant,control,journal,setHouses(service){houses=service;}};
 }
 module.exports={createPlayerAdmin};

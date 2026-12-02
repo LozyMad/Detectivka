@@ -8,6 +8,7 @@
   const clock=seconds=>seconds==null?'Не запущен':`${Math.floor(Math.max(0,seconds)/3600)}:${String(Math.floor(Math.max(0,seconds)%3600/60)).padStart(2,'0')}:${String(Math.max(0,seconds)%60).padStart(2,'0')}`;
   const badge=r=>`<span class="pa-badge ${escape(r.state)}">${escape(status[r.state]||r.state)}</span>`;
   let initialized=false,view='players',page=1,pages=1,selected=null,listSequence=0,detailSequence=0,searchTimer;
+  let routeId=null,contextVersion=0;
   const pending=new Map();
   async function request(path,options={}){
     const response=await window.gameNetwork.fetch('/api/player/admin/manage'+path,{...options,headers:{'Authorization':'Bearer '+localStorage.getItem('token'),...(options.body?{'Content-Type':'application/json'}:{}),...options.headers}});
@@ -16,16 +17,16 @@
   }
   function message(id,text){byId(id).textContent=text||'';byId(id).hidden=!text;}
   function journal(items){return items.length?items.map(j=>`<div class="pa-journal"><strong>${escape(actions[j.action]||j.action)}</strong><p>${escape(j.reason)}</p><small>${escape(j.admin_name)} · ${escape(date(j.created_at))}${j.room_id?' · комната №'+escape(j.room_id):''}${j.payload.amount?' · +'+escape(j.payload.amount)+' попыток':''}${j.payload.minutes?' · +'+escape(j.payload.minutes)+' мин':''}</small></div>`).join(''):'<p class="pa-muted">Действий пока нет.</p>';}
-  function roomRows(items){return items.map(r=>`<div class="pa-row ${selected?.type==='rooms'&&String(selected.id)===String(r.id)?'selected':''}"><div><strong>${escape(r.name)}</strong><small>№${escape(r.id)} · ${escape(r.title)}</small><small>${escape(r.owner_name||'Создана организатором')}${r.attempt_number?' · попытка '+escape(r.attempt_number):''}</small>${badge(r)}<small>${r.state==='pending'?'Длительность: '+Math.round(r.duration_seconds/60)+' мин':'Таймер: <span data-pa-seconds="'+escape(r.remaining_seconds)+'" data-pa-running="'+(r.state==='running')+'" data-pa-at="'+Date.now()+'">'+clock(r.remaining_seconds)+'</span>'} · ${r.answers_submitted?'Ответы отправлены':'Ответы ещё не отправлены'}</small></div><button class="btn btn-sm btn-outline-primary" data-pa-open="rooms" data-id="${escape(r.id)}">Открыть</button></div>`).join('');}
   async function list(){
+    if(routeId&&view!=='players')return;
     const seq=++listSequence;byId('paList').classList.add('pa-loading');message('paError','');
     try{
-      const qs=new URLSearchParams({page:String(page),q:byId('paSearch').value,state:byId('paState').value});
+      const qs=new URLSearchParams({page:String(page),q:byId('paSearch').value});
       const data=await request(view==='journal'?'/journal':view==='settings'?'/scoring/settings':'/'+view+'?'+qs);if(view==='settings'){data.items=data.items.filter(r=>r.name.toLocaleLowerCase('ru').includes(byId('paSearch').value.toLocaleLowerCase('ru')));data.total=data.items.length;}if(seq!==listSequence)return;
-      pages=data.pages||1;byId('paCount').textContent=view==='journal'?'Последние 100 действий':`${view==='players'?'Игроков':view==='settings'?'Дел':'Общих комнат'}: ${data.total} · данные на момент обновления`;
-      byId('paList').innerHTML=view==='journal'?journal(data.items):view==='rooms'?roomRows(data.items):view==='settings'?data.items.map(r=>`<div class="pa-row"><div><strong>${escape(r.name)}</strong><small>Гонорар до ${Number(r.max_fee).toLocaleString('ru-RU')} · норматив поездок: ${r.standard_trips}</small></div><button class="btn btn-sm btn-outline-primary" data-pa-open="settings" data-id="${r.id}">Настроить</button></div>`).join(''):data.items.map(a=>`<div class="pa-row ${selected?.type==='players'&&selected.id===a.id?'selected':''}"><div><strong>${escape(a.username)}</strong><small>${escape(a.email)}</small><small>Комнат создано: ${escape(a.games_count)} · регистрация ${escape(date(a.created_at))}</small></div><button class="btn btn-sm btn-outline-primary" data-pa-open="players" data-id="${escape(a.id)}">Открыть</button></div>`).join('');
+      pages=data.pages||1;byId('paCount').textContent=view==='journal'?'Последние 100 действий':`${view==='players'?'Игроков':'Дел'}: ${data.total}`;
+      byId('paList').innerHTML=view==='journal'?journal(data.items):view==='settings'?data.items.map(r=>`<div class="pa-row"><div><strong>${escape(r.name)}</strong><small>Гонорар до ${Number(r.max_fee).toLocaleString('ru-RU')} · норматив поездок: ${r.standard_trips}</small></div><button class="btn btn-sm btn-outline-primary" data-pa-open="settings" data-id="${r.id}">Настроить</button></div>`).join(''):data.items.map(a=>`<div class="pa-row ${routeId===String(a.id)?'selected':''}"><div><strong>${escape(a.username)}</strong><small>${escape(a.email)}</small><small>Комнат создано: ${escape(a.games_count)} · регистрация ${escape(date(a.created_at))}</small></div><button class="btn btn-sm btn-outline-primary" data-pa-open="players" data-id="${escape(a.id)}">Открыть</button></div>`).join('');
       if(!data.items.length)byId('paList').innerHTML='<div class="pa-empty">По этим условиям ничего не найдено.</div>';
-      byId('paPage').textContent=`${page} / ${pages}`;byId('paPrev').disabled=page<=1;byId('paNext').disabled=page>=pages;byId('paPage').parentElement.hidden=view==='journal';
+      byId('paPage').textContent=`${page} / ${pages}`;byId('paPrev').disabled=page<=1;byId('paNext').disabled=page>=pages;byId('paPage').parentElement.hidden=pages<=1;
     }catch(e){if(seq===listSequence)message('paError',e.message);}finally{if(seq===listSequence)byId('paList').classList.remove('pa-loading');}
   }
   function settingsCard(data){return `<div class="pa-top"><div><span class="pa-eyebrow">Условия новых комнат</span><h4>${escape(data.scenario.name)}</h4></div><button class="btn btn-sm btn-outline-secondary" data-pa-close>Закрыть</button></div><div class="pa-scoring"><p class="pa-muted pa-section">Гонорар = максимум × (баллы / ${data.questions.length*5})${Number(data.formula_version)>=2?'':'²'} × min(1, √(норматив / поездки)). При 0 поездок гонорар равен 0.</p><form class="pa-form" data-pa-form="settings" data-id="${data.scenario.id}" data-revision="${data.revision}"><div class="scoring-grid"><label>Максимальный гонорар<input class="form-control" name="max_fee" type="number" min="1" max="1000000" required value="${data.max_fee}"></label><label>Норматив поездок<input class="form-control" name="standard_trips" type="number" min="1" max="10000" required value="${data.standard_trips}"></label></div><p class="pa-muted small">Настройки применяются к новым комнатам. У созданных комнат сохраняются их формула, вопросы и критерии.</p><h5>Критерии ответов · 0–5 баллов</h5>${data.questions.map((q,i)=>`<label class="pa-criteria"><strong>${i+1}. ${escape(q.question_text)}</strong><textarea class="form-control" data-criterion="${q.id}" maxlength="5000" rows="3" placeholder="Что требуется для полного ответа и за что снижать оценку">${escape(q.criteria)}</textarea></label>`).join('')||'<p class="pa-muted">Сначала добавьте вопросы в сценарий.</p>'}<label>Причина изменения<textarea class="form-control" name="reason" required minlength="3" maxlength="500" rows="2" placeholder="Например: уточнение критериев проверки"></textarea></label><button type="submit" class="btn btn-primary">Сохранить условия дела</button></form></div>`;}
@@ -44,7 +45,8 @@
   }
   function roomCard(data){
     const {room:r,owner,run}=data;
-    const options=r.state==='pending'?['start','add_time']:r.state==='running'?['pause','add_time','finish']:r.state==='paused'?['resume','add_time','finish']:[];
+    const options=(r.state==='pending'?['start','add_time']:r.state==='running'?['pause','add_time','finish']:r.state==='paused'?['resume','add_time','finish']:[])
+      .filter(action=>action!=='add_time'||Number(r.duration_seconds)>0);
     const names={start:'Начать игру',pause:'Приостановить таймер',resume:'Продолжить игру',add_time:'Добавить время',finish:'Завершить комнату'};
     return `<div class="pa-top"><div><span class="pa-eyebrow">Общая комната №${escape(r.id)}</span><h4>${escape(r.name)}</h4><p class="pa-muted">${escape(r.title)}</p>${badge(r)}</div><button class="btn btn-sm btn-outline-secondary" data-pa-close>Закрыть</button></div>
     <div class="pa-section"><p>${owner?`Создатель: <button class="btn btn-sm btn-outline-primary" data-pa-open="players" data-id="${escape(owner.id)}">${escape(owner.username)}</button>`:'Создана организатором'}</p><p>Длительность: ${Math.round(r.duration_seconds/60)} мин${run?' · попытка '+run.attempt_number:''}<br>Осталось: <strong data-pa-seconds="${escape(r.remaining_seconds)}" data-pa-running="${r.state==='running'}" data-pa-at="${Date.now()}">${clock(r.remaining_seconds)}</strong></p>${data.invite_path?`<label>Ссылка для команды<div class="pa-invite"><input class="form-control" readonly data-pa-link value="${escape(location.origin+data.invite_path)}"><button class="btn btn-outline-primary" data-pa-copy type="button">Копировать</button></div></label>`:'<p class="pa-muted">Вход в завершённую комнату закрыт.</p>'}</div>
@@ -77,27 +79,51 @@
     if(fields.action==='finish'){if(!confirm('Завершить игру для всей команды? '+(form.dataset.paConsumes==='true'?'Это спишет одну попытку у создателя. ':'')+'Действие нельзя отменить.'))return;fields.confirmed=true;}
     const path=kind==='grant'?'/players/'+encodeURIComponent(form.dataset.id)+'/grants':'/rooms/'+encodeURIComponent(form.dataset.id)+'/control';
     const signature=path+JSON.stringify(fields);if(!pending.has(signature))pending.set(signature,crypto.randomUUID());fields.request_key=pending.get(signature);
-    const button=form.querySelector('[type=submit]');button.disabled=true;message('paError','');message('paNotice','');
-    try{await request(path,{method:'POST',body:JSON.stringify(fields)});pending.delete(signature);message('paNotice','Изменение сохранено и записано в журнал.');await detail(selected.type,selected.id);await list();}
-    catch(e){message('paError',e.message);}finally{if(button.isConnected)button.disabled=false;}
+    const context=contextVersion,button=form.querySelector('[type=submit]');button.disabled=true;message('paError','');message('paNotice','');
+    try{await request(path,{method:'POST',body:JSON.stringify(fields)});pending.delete(signature);if(kind==='control')window.loadRooms(true);if(context!==contextVersion)return;message('paNotice','Изменение сохранено и записано в журнал.');await detail(selected.type,selected.id);await list();}
+    catch(e){if(context===contextVersion)message('paError',e.message);}finally{if(button.isConnected)button.disabled=false;}
   }
   function init(){
-    if(initialized)return;initialized=true;const panel=byId('playerManagement-tab');
+    if(initialized)return;initialized=true;const panel=byId('paWorkspace');
     panel.addEventListener('click',async event=>{
       const target=event.target.closest('button');if(!target)return;
-      if(target.dataset.paView){view=target.dataset.paView;page=1;selected=null;detailSequence++;byId('paDetail').innerHTML='<div class="pa-empty">Выберите игрока или комнату, чтобы увидеть подробности.</div>';panel.querySelectorAll('[data-pa-view]').forEach(b=>{b.classList.toggle('btn-primary',b===target);b.classList.toggle('btn-outline-primary',b!==target);});byId('paSearch').value='';byId('paState').value='';byId('paSearch').parentElement.hidden=view==='journal';byId('paStateWrap').hidden=view!=='rooms';byId('paCreate').hidden=view!=='rooms';byId('paSearch').placeholder=view==='rooms'?'Название комнаты, дела или создателя':view==='settings'?'Название дела':'Имя или email игрока';panel.querySelector('.pa-layout').classList.toggle('pa-wide',view==='journal');message('paNotice','');await list();}
-      if(target.dataset.paOpen)await detail(target.dataset.paOpen,target.dataset.id,true);
-      if(target.hasAttribute('data-pa-close')){selected=null;detailSequence++;byId('paDetail').innerHTML='<div class="pa-empty">Выберите игрока или комнату.</div>';}
+      if(target.dataset.paOpen)window.adminWorkspace.openPlayerPanel(target.dataset.paOpen,target.dataset.id);
+      if(target.hasAttribute('data-pa-close'))window.adminWorkspace.closePlayerPanel(view);
       if(target.hasAttribute('data-pa-copy')){const input=panel.querySelector('[data-pa-link]');try{await navigator.clipboard.writeText(input.value);message('paNotice','Ссылка скопирована.');}catch(_){input.focus();input.select();message('paNotice','Скопируйте выделенную ссылку.');}}
     });
     panel.addEventListener('change',e=>{if(e.target.closest('form'))updateForm(e.target.closest('form'));});
     panel.addEventListener('submit',e=>{const form=e.target.closest('[data-pa-form]');if(form){e.preventDefault();submit(form);}});
-    byId('paRefresh').addEventListener('click',async()=>{await list();if(selected)await detail(selected.type,selected.id);});
+    byId('paRefresh').addEventListener('click',async()=>{await list();if(routeId)await detail(view,routeId);});
     byId('paSearch').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{page=1;list();},300);});
-    byId('paState').addEventListener('change',()=>{page=1;list();});
     byId('paPrev').addEventListener('click',()=>{if(page>1){page--;list();}});byId('paNext').addEventListener('click',()=>{if(page<pages){page++;list();}});
-    byId('paCreate').addEventListener('click',()=>{switchTab('rooms');window.adminWorkspace?.reveal('createRoomForm');document.getElementById('roomName')?.focus();});
-    setInterval(()=>{if(document.hidden||panel.style.display!=='block')return;panel.querySelectorAll('[data-pa-seconds]').forEach(el=>{const n=Number(el.dataset.paSeconds);if(el.dataset.paSeconds==='')return;const remaining=el.dataset.paRunning==='true'?Math.max(0,n-Math.floor((Date.now()-Number(el.dataset.paAt))/1000)):n;el.textContent=clock(remaining);});},1000);
+    setInterval(()=>{if(document.hidden||!panel.getClientRects().length)return;panel.querySelectorAll('[data-pa-seconds]').forEach(el=>{const n=Number(el.dataset.paSeconds);if(el.dataset.paSeconds==='')return;const remaining=el.dataset.paRunning==='true'?Math.max(0,n-Math.floor((Date.now()-Number(el.dataset.paAt))/1000)):n;el.textContent=clock(remaining);});},1000);
   }
-  window.adminPlayers={load:()=>{init();return list();}};
+  function detach(){
+    if(!initialized)return;
+    clearTimeout(searchTimer);
+    contextVersion++;listSequence++;detailSequence++;
+    selected=null;routeId=null;
+  }
+  function mount(host,type,id){
+    init();
+    const panel=byId('paWorkspace');
+    const nextId=id?String(id):null;
+    if(panel.parentElement===host&&view===type&&routeId===nextId&&nextId)return;
+    detach();
+    if(panel.parentElement!==host||view!==type){page=1;byId('paSearch').value='';}
+    view=type;routeId=nextId;
+    host.append(panel);
+    const detailOnly=Boolean(routeId&&view!=='players');
+    panel.querySelector('.pa-layout').classList.toggle('ws-pa-single',detailOnly||view==='journal');
+    panel.querySelector('.pa-list').hidden=detailOnly;
+    byId('paDetail').hidden=view==='journal';
+    byId('paSearch').closest('.pa-filters').hidden=detailOnly||view==='journal';
+    byId('paSearch').placeholder=view==='settings'?'Название дела':'Имя или email игрока';
+    byId('paList').classList.remove('pa-loading');
+    byId('paDetail').innerHTML='<div class="pa-empty">'+(routeId?'Загружаем карточку…':'Выберите запись из списка.')+'</div>';
+    message('paError','');message('paNotice','');
+    list();
+    if(routeId)detail(view,routeId,true);
+  }
+  window.adminPlayers={mount,detach};
 })();

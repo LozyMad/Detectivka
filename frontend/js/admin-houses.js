@@ -51,8 +51,9 @@
     if(!document.hidden&&$('houses-tab')?.style.display!=='none'&&!mutating)await refreshDetail();
     setTimeout(tick,3000);
   }
-  async function load(){
+  async function load(id=selected){
     if(mutating)return;
+    if(selected!==id){selected=id;current=null;}
     init();const seq=++sequence;
     try{
       if(selected){
@@ -141,8 +142,11 @@
     if(action==='create')return settingsDialog(false);
     if(action==='settings')return settingsDialog(true);
     if(action==='refresh')return load();
-    if(action==='back'){selected=null;current=null;return load();}
-    if(action==='open'){selected=target.dataset.id;return load();}
+    if(action==='back'||action==='open'){
+      const id=action==='open'?target.dataset.id:null;
+      if(window.adminWorkspace)return window.adminWorkspace.openHouse(id);
+      selected=id;current=null;return load();
+    }
     if(['archive','restore','delete'].includes(action)){
       const h=current?.house||listItems.find(item=>item.id===target.dataset.id);if(!h)return;
       const id=h.id,revision=Number(h.revision);
@@ -161,7 +165,7 @@
       const popup=dialog('Удалить агентство?',`<p>Агентство «${esc(team.name)}» будет исключено из дома. Его вход будет закрыт.</p>`,'Удалить агентство',()=>mutate('/'+selected+'/teams/'+team.room_id,{},'DELETE'));
       popup.querySelector('[type=submit]').className='btn btn-danger';return;
     }
-    if(action==='review'){const url=new URL(location.href);url.searchParams.set('room',team.room_id);history.replaceState({},'',url);window.switchTab('reviews');window.adminReviews?.open(team.room_id);return;}
+    if(action==='review')return window.adminWorkspace?.openReview(team.room_id);
     if(action==='add-time'){
       dialog('Добавить время всему дому','<div class="houses-fields"><label>Количество минут<input class="form-control" type="number" name="minutes" min="1" max="240" step="1" value="15" required></label></div>','Добавить время',values=>mutate('/'+selected+'/control',{action:'add_time',minutes:Number(values.minutes)}));return;
     }
