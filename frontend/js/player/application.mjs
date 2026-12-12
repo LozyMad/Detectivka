@@ -232,7 +232,7 @@ export function startPlayer(window) {
     content.innerHTML =
       '<section class="room-result-page"><span class="eyebrow">' +
       (test ? 'Тестовая комната' : 'Дело закрыто') +
-      '</span><h1>' + (individual ? 'Оценка ответов' : 'Гонорар за расследование') + '</h1><div id="room-result-content"><p role="status">Получаем результат…</p></div><div class="actions"><button class="button secondary" type="button" data-action="room-result">Обновить результат</button><a class="button" href="' +
+      '</span><h1 id="room-result-heading">Расследование завершено</h1><div id="room-result-content"><p role="status">Загружаем…</p></div><div class="actions" id="room-result-actions" hidden><button class="button secondary" type="button" data-action="room-result">Обновить результат</button><a class="button" href="' +
       back +
       '">' +
       (test ? 'В тестовую комнату' : account ? 'В кабинет' : 'Выбрать дело') +
@@ -253,9 +253,21 @@ export function startPlayer(window) {
         return value;
       },
       onResult: (r) => {
+        if (r.announcement_only) {
+          document.body.classList.add('house-announcement');
+          document.title = 'Расследование завершено — Детектум';
+          content.innerHTML =
+            '<section class="room-result-page"><h1>Расследование завершено</h1><p class="muted">Детективы, дождитесь объявления результатов организатором.</p></section>';
+          return;
+        }
+        document.getElementById('room-result-heading').textContent = individual
+          ? 'Оценка ответов'
+          : 'Гонорар за расследование';
+        document.getElementById('room-result-actions').hidden = false;
         document.getElementById('room-result-content').innerHTML = window.detektumResults.render(r);
       },
       onError: (error) => {
+        document.getElementById('room-result-actions').hidden = false;
         const host = document.getElementById('room-result-content'),
           status = host.querySelector('[data-result-status]');
         if (status) status.textContent = error.message;

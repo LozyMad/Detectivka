@@ -65,3 +65,18 @@ test('closing an account dialog does not stop automatic grading updates on the d
  b.element('player-dialog').emit('close');await b.clock.advance(2000);
  assert.equal(requests,2);assert.match(b.element('room-result-content').innerHTML,/1\s*280/);
 });
+
+
+test('shared organizer announcement is preserved when the player is split into modules',async()=>{
+ const b=browser(call=>{
+  if(call.url.endsWith('/session'))return new Response(JSON.stringify({account:null}));
+  if(call.url==='/api/game/shared/result')return new Response(JSON.stringify({announcement_only:true}));
+  throw Error('Unexpected request '+call.url);
+ });
+ b.window.location.pathname='/room-result';b.sandbox.location=b.window.location;
+ b.sandbox.sessionStorage.setItem('detectum-room-result',JSON.stringify({token:'fixture-result-token'}));
+ b.load('frontend/js/player-results.js');await loadPlayer(b);await flush();
+ assert.match(b.element('content').innerHTML,/дождитесь объявления результатов организатором/);
+ assert.ok(b.document.body.classList.contains('house-announcement'));
+ assert.equal(b.document.title,'Расследование завершено — Детектум');
+});
