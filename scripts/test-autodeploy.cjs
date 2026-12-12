@@ -184,6 +184,7 @@ test('verification confirms boot SHA, not merely files on disk, and no-op deploy
   assert.equal(old.verification(target, { ready: true }).ok, false);
   const restarted = f.manager({ runningCommit: target });
   assert.equal(restarted.verification(target, { ready: true }).ok, true);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(f.stateDir, 'state.json'), 'utf8')).status, 'deployed');
   assert.equal(restarted.verification(target, { ready: false }).ok, false);
   assert.equal(restarted.verification('not-a-sha', { ready: true }).ok, false);
   assert.equal((await restarted.deploy(target)).status, 'deployed');

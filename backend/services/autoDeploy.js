@@ -271,9 +271,15 @@ function createDeployer({
     child.unref();
   }
   function verification(expectedCommit, addressBook) {
-    const state = readState();
+    let state = readState();
     const valid =
       !expectedCommit || (/^[a-f0-9]{40}$/.test(expectedCommit) && runningCommit === expectedCommit);
+    // PM2 may stop the old worker's descendants after accepting the restart.
+    // The new healthy HTTP worker is the authoritative completion signal.
+    if (valid && addressBook.ready && state?.status === 'restarting' && state.commit === runningCommit) {
+      state = { ...state, status: 'deployed' };
+      writeState(state);
+    }
     return {
       ok: !!(runningCommit && valid && addressBook.ready && state?.status !== 'failed'),
       runningCommit,

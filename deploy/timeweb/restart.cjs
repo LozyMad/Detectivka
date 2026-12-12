@@ -1,4 +1,4 @@
-// Runs independently so PM2 can stop the HTTP worker without interrupting its own restart command.
+// Send the PM2 restart after the HTTP response has finished. The new worker confirms completion.
 const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const stateFile = process.argv[2];
@@ -17,5 +17,8 @@ try {
   };
   process.exitCode = 1;
 }
-fs.writeFileSync(stateFile + '.restart', JSON.stringify(state), { mode: 0o600 });
-fs.renameSync(stateFile + '.restart', stateFile);
+const current = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+if (current.commit === before.commit && current.status === 'restarting') {
+  fs.writeFileSync(stateFile + '.restart', JSON.stringify(state), { mode: 0o600 });
+  fs.renameSync(stateFile + '.restart', stateFile);
+}
