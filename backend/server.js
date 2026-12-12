@@ -179,9 +179,12 @@ app.use('/api/choices', choiceRoutes);
 app.use('/api/internet-cafe', internetCafeRoutes);
 app.use('/api/applications', applicationRoutes);
 
+// Public guide must render without an account or a player API connection.
+app.get('/how-to-play', (req,res) => { res.sendFile(path.join(__dirname,'../frontend/how-to-play.html')); });
+
 // Player account pages share the same application shell.
 app.get('/house/:publicId', (req,res) => { res.set('Cache-Control','no-store'); res.sendFile(path.join(__dirname,'../frontend/house.html')); });
-for (const route of ['/register','/account-login','/forgot-password','/reset-password','/profile','/history','/account','/result','/catalog','/how-to-play','/room','/room-finished','/room-result']) {
+for (const route of ['/register','/account-login','/forgot-password','/reset-password','/profile','/history','/account','/result','/catalog','/room','/room-finished','/room-result']) {
   app.get(route, (req,res) => { res.set('Cache-Control','no-store'); res.sendFile(path.join(__dirname,'../frontend/player.html')); });
 }
 

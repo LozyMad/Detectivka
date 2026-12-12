@@ -7,17 +7,18 @@ const frontend = path.resolve(__dirname, '../frontend');
 const origin = 'https://detektum.ru';
 const read = file => fs.readFileSync(path.join(frontend, file), 'utf8');
 const home = read('index.html');
+const guide = read('how-to-play.html');
 
 function references(file) {
   const source = read(file);
   const links = [];
   if (file.endsWith('.html')) {
-    for (const [tag] of source.matchAll(/<(?:img|source|script|link|a|meta)\b[^>]*>/gi)) {
+    for (const [tag] of source.matchAll(/<(?:img|source|script|link|a|meta|video)\b[^>]*>/gi)) {
       if (/^<meta/.test(tag)) {
         if (/property="og:image"/.test(tag)) links.push(tag.match(/content="([^"]+)"/)[1]);
         continue;
       }
-      for (const [, value] of tag.matchAll(/\b(?:src|href|data-src)="([^"]+)"/g)) {
+      for (const [, value] of tag.matchAll(/\b(?:src|href|data-src|poster)="([^"]+)"/g)) {
         if (/^<a /.test(tag) && !/\.[a-z0-9]+(?:\?|$)/i.test(value)) continue;
         if (tag.includes('rel="canonical"')) continue;
         links.push(value);
@@ -52,9 +53,11 @@ test('the public landing page and the player ship with all their local dependenc
       check(url.pathname.slice(1));
     }
   }
-  for (const file of ['index.html','player.html','js/admin-demo-funnel.js','css/admin-demo-funnel.css']) check(file);
+  for (const file of ['index.html','player.html','how-to-play.html','js/admin-demo-funnel.js','css/admin-demo-funnel.css']) check(file);
   assert.ok(checked.has('js/player/application.mjs'));
   assert.ok(checked.has('assets/home/share.jpg'));
+  assert.ok(checked.has('assets/how-to-play/guide-poster.webp'));
+  assert.ok(checked.has('assets/how-to-play/guide-walkthrough.mp4'));
   for (const asset of fs.readdirSync(path.join(frontend, 'assets/home'))) {
     if (/\.(?:woff2|webp|svg|jpe?g|ico)$/.test(asset)) {
       assert.ok(checked.has('assets/home/' + asset), 'Unreferenced home asset: ' + asset);
@@ -100,5 +103,23 @@ test('all demo links work before scripts load and all fragment links target real
       assert.match(tag, /\bheight="\d+"/);
       assert.match(tag, /loading="lazy"|fetchpriority="high"/);
     }
+  }
+});
+
+test('the public guide works without a player session and offers a voluntary video and playable demo', () => {
+  const server = fs.readFileSync(path.resolve(__dirname, '../backend/server.js'), 'utf8');
+  assert.match(server, /app\.get\('\/how-to-play'[^\n]+frontend\/how-to-play\.html/);
+  assert.match(guide, /<title>Как играть — Детектум<\/title>/);
+  assert.doesNotMatch(guide, /<script\b|\bautoplay\b/);
+  assert.equal((guide.match(/href="\/register\?demo=borrowed-time"/g) || []).length, 2);
+  assert.match(guide, /<video\s+controls\s+playsinline\s+preload="none"/);
+  const ids = [...guide.matchAll(/\sid="([^"]+)"/g)].map(([, id]) => id);
+  for (const [, target] of guide.matchAll(/(?:href="#|aria-labelledby=")([^"]+)"/g)) {
+    assert.ok(ids.includes(target), 'Unknown guide fragment: ' + target);
+  }
+  for (const [imageTag] of guide.matchAll(/<img\b[^>]+>/g)) {
+    assert.match(imageTag, /\balt="[^"]+"/);
+    assert.match(imageTag, /\bloading="lazy"/);
+    assert.match(imageTag, /\bwidth="1440"\s+height="810"/);
   }
 });

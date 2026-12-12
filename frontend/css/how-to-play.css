@@ -1,0 +1,121 @@
+.game-guide {
+  --guide-ink: #f9ecdb;
+  --guide-light: #d3bfb0;
+  --guide-rule: #8e674a50;
+  --guide-rust: #ef9b65;
+  color: var(--guide-ink);
+}
+.game-guide section { margin-block: 0; }
+.game-guide h1, .game-guide h2, .game-guide h3 { margin: 0; }
+.game-guide p { color: var(--guide-light); }
+.game-guide .button:not(.secondary) { color: #170c07; background: #e58b58; }
+.game-guide .button:not(.secondary):hover { background: #ffad79; }
+.guide-hero {
+  isolation: isolate;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, .75fr);
+  min-height: 490px;
+  max-width: 100%;
+  margin-top: clamp(24px, 5vw, 60px);
+  overflow: hidden;
+  border: 1px solid var(--guide-rule);
+  border-radius: 12px;
+  background: #1d140f;
+}
+.game-guide .guide-hero { margin-top: clamp(24px, 5vw, 60px); }
+.guide-hero-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  padding: clamp(23px, 5vw, 64px);
+}
+.guide-stamp, .guide-index, .guide-cover span, .guide-frame figcaption {
+  font: 700 11px/1.5 'Manrope', sans-serif;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+.game-guide .guide-stamp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 20px; color: var(--guide-rust); }
+.guide-stamp span { width: 4px; height: 4px; background: currentColor; border-radius: 50%; }
+.game-guide h1 { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: clamp(38px, 6vw, 76px); line-height: 1.01; letter-spacing: -.025em; }
+.guide-hero h1 em { display: block; color: var(--guide-rust); font-style: normal; }
+.game-guide .guide-lead { max-width: 36ch; margin: 23px 0 29px; font-size: clamp(15px, 1.65vw, 18px); line-height: 1.65; }
+.guide-cover {
+  position: relative;
+  display: grid;
+  align-content: end;
+  min-height: 260px;
+  overflow: hidden;
+  background:
+    linear-gradient(0deg,#100904eb,transparent 58%),
+    linear-gradient(90deg,#1d140f 0%,transparent 34%),
+    url('/assets/how-to-play/borrowed-time-cover.webp') center / cover no-repeat;
+}
+.guide-cover > div { justify-self: end; padding: 20px 30px 24px; text-align: right; }
+.guide-cover span { display: block; color: #f0ad84; }
+.guide-cover strong { font: 600 26px/1.25 'Oswald', sans-serif; color: #fff0dc; }
+.game-guide .guide-chapter, .game-guide .guide-video { margin-top: clamp(52px, 8vw, 104px); }
+.guide-section-heading { max-width: 700px; margin-bottom: clamp(20px, 4vw, 42px); }
+.guide-index { color: var(--guide-rust); }
+.guide-section-heading h2, .guide-end h2 { font-size: clamp(28px, 4.3vw, 48px); line-height: 1.12; }
+.guide-section-heading h2 { margin-top: 10px; }
+.guide-section-heading p { max-width: 63ch; font-size: clamp(15px, 1.5vw, 17px); margin: 16px 0 0; }
+.guide-moves { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.guide-move {
+  display: grid; grid-template-columns: minmax(240px, .65fr) minmax(0, 1.35fr);
+  align-items: center; gap: clamp(20px, 4vw, 54px);
+  padding: clamp(18px, 3.2vw, 36px);
+  border: 1px solid var(--guide-rule); border-radius: 10px;
+  background: linear-gradient(114deg, #211711, #17110e 55%);
+}
+.guide-move h3 { margin: 9px 0 12px; font-size: clamp(22px, 3vw, 32px); line-height: 1.16; }
+.guide-move p { margin: 0; font-size: 15px; }
+.guide-frame { min-width: 0; margin: 0; }
+.guide-frame a { display: block; border-radius: 7px; }
+.guide-frame img, .guide-video video { display: block; width: 100%; height: auto; border: 1px solid #996f5655; border-radius: 7px; background: #100c0a; }
+.guide-frame a:hover img { border-color: #db966d; }
+.guide-frame figcaption { margin-top: 9px; color: #cbb6a5; font-size: 10px; letter-spacing: .08em; }
+.guide-video .guide-section-heading { margin-bottom: 18px; }
+.guide-video video { max-height: 70vh; aspect-ratio: 16 / 9; }
+.guide-video .guide-frame > p { margin: 10px 0 0; font-size: 13px; }
+.guide-facts { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+.guide-facts > div { padding: 21px 0; border-top: 1px solid var(--guide-rule); }
+.guide-facts dt { font-weight: 750; font-size: 18px; }
+.guide-facts dd { margin: 6px 0 0; color: var(--guide-light); font-size: 15px; }
+.game-guide .guide-end {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 23px;
+  margin-top: clamp(42px, 7vw, 76px); padding: clamp(22px, 4.2vw, 54px);
+  border: 1px solid #ad714653; border-radius: 11px;
+  background: radial-gradient(ellipse at 90% 50%, #67301550, transparent 70%), #21150f;
+}
+.guide-end h2 { margin-top: 5px; }
+.guide-end p { margin: 12px 0 0; font-size: 15px; }
+@media (max-width: 790px) {
+  .guide-hero { grid-template-columns: minmax(0,1fr); min-height: 0; }
+  .guide-cover { min-height: clamp(190px, 50vw, 350px); background: linear-gradient(0deg,#100904d9,transparent 55%), linear-gradient(180deg,#1d140f,#1d140f00 38%), url('/assets/how-to-play/borrowed-time-cover.webp') center 53% / cover no-repeat; }
+  .guide-move { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 480px) {
+  .game-guide h1 { font-size: clamp(32px, 10.1vw, 46px); }
+  .game-guide .actions, .game-guide .actions > a { width: 100%; }
+  .guide-facts { grid-template-columns: minmax(0,1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-guide .button { transition: none; }
+  .game-guide .button:hover { transform: none; }
+}
+.guide-page .header-inner nav a[aria-current="page"] { color: #ef9b65; text-decoration: underline; text-underline-offset: .33em; }
+.guide-video .guide-frame > p a { color: #efab81; text-decoration: underline; text-underline-offset: .3em; }
+@media (min-width: 860px) {
+  .guide-video {
+    display: grid; grid-template-columns: minmax(0, .66fr) minmax(0, 1.34fr);
+    gap: clamp(24px, 5vw, 64px); align-items: center;
+    border-block: 1px solid var(--guide-rule); padding-block: clamp(25px, 4vw, 45px);
+  }
+  .guide-video .guide-section-heading { margin: 0; }
+}
+@media (max-width: 480px) {
+  .guide-page .header-inner > .button { min-height: 38px; padding: 8px 12px; font-size: 11px; }
+}
+.guide-text-link { display: inline-block; margin-top: 12px; color: #efab81; text-decoration: underline; text-underline-offset: .3em; font-weight: 650; }
