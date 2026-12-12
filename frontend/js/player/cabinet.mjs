@@ -1,6 +1,4 @@
 import { escape, date } from './ui.mjs';
-export const supportLink =
-  '<a href="https://t.me/detektum" target="_blank" rel="noopener">Написать в Telegram @detektum</a>';
 export const resultPath = (id) => '/result?game=' + encodeURIComponent(id);
 export function resultState(game) {
   if (game.state !== 'finished') return null;
@@ -46,9 +44,6 @@ export function resultNotice(games) {
 }
 export function statistics({ stats, products }) {
   return `<div class="stats cabinet-stats"><div class="stat"><strong>${stats.played}</strong><span>Расследований завершено</span></div><div class="stat"><strong>${products.filter((p) => p.owned).length}</strong><span>Дел в библиотеке</span></div><div class="stat"><strong>${stats.rating}</strong><span>Рейтинговых баллов</span></div><div class="stat"><strong>${stats.rank ? stats.rank + ' из ' + stats.total_players : 'Пока без места'}</strong><span>Место среди игроков</span></div></div><details class="rating-explanation"><summary>Как считается рейтинг</summary><p>В личный рейтинг создателя комнаты входит первое завершённое прохождение каждого платного дела. За дело можно получить до 2000 рейтинговых баллов. Демо и повторные прохождения рейтинг не меняют. Командный гонорар и баллы за отдельные ответы показаны в разборе.</p></details>`;
-}
-export function help() {
-  return `<aside class="cabinet-help"><a href="/how-to-play">Как устроена игра</a><a href="/profile?join=1">Войти по приглашению</a><a href="/game-login">Вход команды по логину и паролю</a>${supportLink}</aside>`;
 }
 export function orders(data) {
   if (!data.orders.length) return '';

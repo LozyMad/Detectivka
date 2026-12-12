@@ -72,6 +72,12 @@ test('cabinet in a real browser with an isolated database', { timeout: 240000 },
         assert.equal(await page.locator('#catalog').count(), 0);
         assert.equal(await page.locator('.history').count(), 0);
         assert.equal(await page.locator('.welcome').count(), 0);
+        assert.doesNotMatch(await page.locator('body').innerText(), /личный архив детектива/i);
+        assert.equal(await page.locator('.cabinet-help').count(), 0);
+        assert.equal(
+          await page.locator('.player-header nav a[href="/how-to-play"]').innerText(),
+          'Как устроена игра',
+        );
         assert.equal(
           await page.locator('.next-poster').getAttribute('src'),
           '/assets/home/borrowed-time-640.webp',
@@ -93,6 +99,23 @@ test('cabinet in a real browser with an isolated database', { timeout: 240000 },
       await page.waitForURL('**/history');
     },
   );
+
+  let invitationVisitor;
+  await t.test('retired team entry opens the current invitation form for an anonymous guest', async () => {
+    const anonymous = await browser.newContext({
+      baseURL: url,
+      viewport: { width: 390, height: 844 },
+      extraHTTPHeaders: { DNT: '1' },
+    });
+    t.after(() => anonymous.close());
+    invitationVisitor = await anonymous.newPage();
+    await invitationVisitor.goto('/game-login?session=expired');
+    await invitationVisitor.waitForURL('**/room?session=expired');
+    await invitationVisitor.waitForSelector('[data-form=join]');
+    assert.equal(await invitationVisitor.locator('[name=team_password]').count(), 0);
+    assert.equal(await invitationVisitor.locator('[name=password]').count(), 0);
+    assert.equal((await anonymous.request.get('/api/player/session')).status(), 401);
+  });
 
   let game;
   await t.test('created rooms stay on pause when entered from the cabinet', async () => {
@@ -124,6 +147,11 @@ test('cabinet in a real browser with an isolated database', { timeout: 240000 },
     await page.waitForURL('**/game');
     const after = await (await context.request.get('/api/player/profile')).json();
     assert.equal(after.games[0].state, 'paused');
+
+    await invitationVisitor.fill('[name=invite_url]', url + game.invite_path);
+    await invitationVisitor.click('[data-form=join] [type=submit]');
+    await invitationVisitor.waitForURL('**/game');
+    assert.equal((await invitationVisitor.request.get('/api/player/session')).status(), 401);
   });
 
   await t.test('invited accounts remember membership and cannot control the timer', async () => {
@@ -190,10 +218,10 @@ test('cabinet in a real browser with an isolated database', { timeout: 240000 },
         (await (await context.request.get('/api/player/session')).json()).account.username,
         'Новое имя',
       );
-      await page.locator('.account-menu summary').click();
-      await page.locator('.account-dropdown [data-action=logout]').waitFor({ state: 'visible' });
-      await page.keyboard.press('Escape');
-      assert.equal(await page.locator('.account-menu').getAttribute('open'), null);
+      assert.equal(await page.locator('.account-menu').count(), 0);
+      await page.click('.profile-link');
+      await page.waitForSelector('[data-form=account-details]');
+      assert.equal(await page.locator('[data-action=logout]').isVisible(), true);
       for (const [name, value] of Object.entries({
         current_password: 'trial-password',
         new_password: 'updated-password',
@@ -283,8 +311,9 @@ test('cabinet in a real browser with an isolated database', { timeout: 240000 },
       .click();
     await page.getByText('Онлайн-оплата пока недоступна. Начните знакомство с бесплатного дела.').waitFor();
     await page.click('[data-action=close]');
-    await page.click('.account-menu summary');
-    await page.click('.account-dropdown [data-action=logout]');
+    await page.click('.profile-link');
+    await page.waitForSelector('[data-form=account-details]');
+    await page.click('[data-action=logout]');
     await page.waitForURL('**/account-login');
     assert.equal((await context.request.get('/api/player/session')).status(), 401);
   });

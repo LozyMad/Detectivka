@@ -52,7 +52,7 @@ window.gameSession.onExpired = () => {
     backgroundReady = false;
     updateBackgroundState();
     window.gameNetwork.cancelReads();
-    window.location.href = window.gameSession.isTest ? '/admin?test-session=expired' : '/game-login?session=expired';
+    window.location.href = window.gameSession.recoveryPath();
 };
 
 function savePlayerRoute() {
@@ -488,7 +488,7 @@ function checkAuth() {
     
     if (!token || (!user.id && !roomUser?.id)) {
         console.log('Auth failed, redirecting to home');
-        window.location.href = '/game-login';
+        window.location.href = window.gameSession.recoveryPath();
         return false;
     }
     if (window.gameSession.hasExpiredToken()) {

@@ -476,7 +476,7 @@ test('a rejected player token stops the session, preserves the route and never r
   await b.run('visitLocation()');
   await b.clock.advance(120000);
   assert.equal(b.run("gameStorage.getItem('token')"), null);
-  assert.equal(b.window.location.href, '/game-login?session=expired');
+  assert.equal(b.window.location.href, '/room?session=expired');
   assert.equal(b.run('tripCount'), 7);
   assert.equal(b.run('tripHistory[0].id'), 1);
   assert.equal(b.element('houseNumber').value, '31');
@@ -490,7 +490,7 @@ test('a rejected player token stops the session, preserves the route and never r
 test('an authentication rejection during history loading cannot leave a seemingly working session', async () => {
   const b = game(() => new Response(JSON.stringify({ error: 'Invalid token', code: 'AUTH_TOKEN_EXPIRED' }), { status: 403 }));
   assert.equal(await b.run('loadTripHistory()'), false);
-  assert.equal(b.window.location.href, '/game-login?session=expired');
+  assert.equal(b.window.location.href, '/room?session=expired');
   assert.equal(b.run("gameStorage.getItem('token')"), null);
   assert.equal(b.run('backgroundAllowed()'), false);
 });

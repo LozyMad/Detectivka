@@ -57,12 +57,23 @@
             if (data.shared_access) sessionStorage.setItem('detectum-shared-access-'+data.room.id,JSON.stringify(data.shared_access));
             const previous = localStorage.getItem('token');
             record = { token: data.token, roomUser: JSON.stringify({ ...data.user, room_id: data.room.id }),
-                room: JSON.stringify(data.room), room_id: String(data.room.id) };
+                room: JSON.stringify(data.room), room_id: String(data.room.id),
+                cabinet: !!data.cabinet_run,
+                recovery_path: /^\/house\/[A-Za-z0-9_-]{1,128}$/.test(window.location.pathname) ? window.location.pathname+'?team='+encodeURIComponent(data.room.id) : '' };
             sessionStorage.setItem(key, JSON.stringify(record));
             localStorage.setItem(key, JSON.stringify(record));
             clearLegacy(previous);
             sessionStorage.removeItem('testRoomSession');
             expired = false;
+        },
+        recoveryPath() {
+            if (isTest) return '/admin?test-session=expired';
+            if (/^\/house\/[A-Za-z0-9_-]{1,128}\?team=\d+$/.test(record.recovery_path || '')) return record.recovery_path;
+            const room = read(storage, 'room');
+            const access = read(sessionStorage, 'detectum-shared-access-' + room?.id);
+            if (record.cabinet || access?.is_owner || read(sessionStorage, 'detectum-cabinet-game-' + room?.id)?.id) return '/profile';
+            if (/^\/room#[A-Za-z0-9_-]{43}$/.test(access?.invite_path || '')) return access.invite_path;
+            return '/room?session=expired';
         },
         hasExpiredToken() {
             try {

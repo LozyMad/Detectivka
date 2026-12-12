@@ -11,7 +11,7 @@ export function authLinks(demo, attribution) {
 
 export function accountNav(account, links) {
   if (!account) return `<a class="button small" href="${escape(links.login)}">Войти</a>`;
-  return `<details class="account-menu"><summary aria-label="Меню профиля">${escape(account.username)} <span aria-hidden="true">⌄</span></summary><div class="account-dropdown"><a href="/account">Мой профиль</a><a href="/how-to-play">Помощь</a>${button('Выйти из аккаунта', 'logout', '', true)}</div></details>`;
+  return `<a class="button secondary small profile-link" href="/account" aria-label="Профиль пользователя ${escape(account.username)}"><svg class="account-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>${escape(account.username)}</a>`;
 }
 
 function formContent(kind, demo, links, localMode) {
@@ -81,7 +81,7 @@ export function authPage(kind, demo, links, localMode) {
   const form = formContent(kind, demo, links, localMode);
   return `<div class="auth-layout">
     <aside class="auth-art">
-      <span class="eyebrow">Личный архив детектива</span>
+
       <h2>Ваши дела.<br>Ваши версии.</h2>
       <p>Выбирайте расследование, собирайте команду и возвращайтесь к игре в любой момент.</p>
     </aside>

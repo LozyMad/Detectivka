@@ -29,6 +29,7 @@ async function serve() {
   const app = express();
   app.use(express.json());
   app.use('/api/player', require('../../backend/routes/player'));
+  app.use(require('../../backend/middleware/legacyLogin'));
   app.use(express.static(frontend));
   app.get(['/register', '/profile', '/history', '/account', '/result', '/account-login', '/catalog', '/room', '/forgot-password'], (_, res) =>
     res.sendFile(path.join(frontend, 'player.html')));

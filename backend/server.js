@@ -205,10 +205,6 @@ app.get('/admin-login', (req, res) => {
   res.sendFile(path.join(__dirname, '../frontend/admin-login.html'));
 });
 
-app.get('/game-login', (req, res) => {
-  res.sendFile(path.join(__dirname, '../frontend/game-login.html'));
-});
-
 app.get('/game', (req, res) => {
   // Load the current stylesheet/controller revisions after each deployment.
   res.setHeader('Cache-Control', 'no-store');

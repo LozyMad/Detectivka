@@ -30,45 +30,7 @@
   text-decoration: underline;
   text-underline-offset: 7px;
 }
-.account-menu {
-  position: relative;
-}
-.account-menu summary {
-  cursor: pointer;
-  list-style: none;
-  padding: 11px 18px;
-  border: 1px solid #715847;
-  border-radius: 30px;
-  font-weight: 700;
-  font-size: 12px;
-}
-.account-menu summary::-webkit-details-marker {
-  display: none;
-}
-.account-menu summary:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 4px;
-}
-.account-dropdown {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 10px);
-  min-width: 220px;
-  padding: 12px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: 0 12px 40px #0009;
-  z-index: 30;
-}
-.account-dropdown a {
-  display: block;
-  padding: 12px;
-}
-.account-dropdown .button {
-  width: 100%;
-  margin-top: 5px;
-}
+
 .current-rooms {
   margin: 24px 0;
 }
@@ -188,19 +150,7 @@
 .result-notice .button {
   flex-shrink: 0;
 }
-.cabinet-help {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  border-top: 1px solid var(--line);
-  padding: 24px 0;
-  color: var(--muted);
-  font-size: 12px;
-  margin-top: 30px;
-}
-.cabinet-help a:hover {
-  color: var(--gold);
-}
+
 .progress-details,
 .rating-explanation {
   border: 1px solid var(--line);
@@ -319,11 +269,7 @@
     gap: 8px 14px;
     font-size: 12px;
   }
-  .account-menu summary {
-    padding: 10px 13px;
-    max-width: 155px;
-    overflow-wrap: anywhere;
-  }
+
   .next-investigation {
     grid-template-columns: 96px minmax(0, 1fr);
     gap: 16px;
@@ -411,11 +357,7 @@
   .filters label {
     flex: 1 1 130px;
   }
-  .cabinet-help {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
+
   .result-page {
     padding: 20px;
   }
@@ -486,4 +428,47 @@
   margin: 24px 0;
   color: var(--gold);
   font-size: 13px;
+}
+
+/* Direct access to the profile, without a dropdown or an arrow. */
+.profile-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .header-inner {
+    flex-wrap: wrap;
+  }
+  .header-inner nav {
+    order: 3;
+    flex: 0 0 100%;
+    width: 100%;
+    margin: 0;
+    padding: 8px 0 0;
+    justify-content: space-between;
+  }
+}
+@media (max-width: 700px) {
+  .header-inner nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 12px;
+    justify-content: stretch;
+  }
+  .header-inner nav a {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    font-size: 12px;
+  }
+  .header-inner nav a:nth-child(even) {
+    justify-content: flex-end;
+  }
+  .header-inner .brand {
+    font-size: 25px;
+  }
+  .profile-link {
+    max-width: 155px;
+  }
 }

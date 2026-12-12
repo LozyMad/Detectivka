@@ -550,8 +550,10 @@ export function startPlayer(window) {
         break;
       case '/room': {
         const invite_token = location.hash.slice(1);
-        if (!invite_token)
-          throw new Error('Откройте полную ссылку приглашения, полученную от создателя комнаты');
+        if (!invite_token) {
+          content.innerHTML = `<header class="cabinet-heading"><div><h1>Войти по приглашению</h1><p class="muted">${params.get('session') === 'expired' ? 'Сеанс игры завершился. Откройте приглашение снова или вставьте ссылку ниже.' : 'Вставьте ссылку, которую отправил создатель комнаты. Регистрация для участия не нужна.'}</p></div></header><section class="account-section">${joinForm()}</section>`;
+          return;
+        }
         await joinRoom(invite_token);
         break;
       }
@@ -751,13 +753,6 @@ export function startPlayer(window) {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && account && ['/profile', '/history'].includes(route)) refreshCabinet();
   });
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      const menu = document.querySelector('.account-menu[open]');
-      if (menu) menu.open = false;
-    }
-  });
-
   async function showTeam(id) {
     showDialog('Команда комнаты', '<p role="status">Загружаем участников…</p>');
     dialog.dataset.team = id;

@@ -1,10 +1,10 @@
 import { button, date, escape, minutes, time } from './ui.mjs';
 import { library } from './library.mjs';
 import { currentRoom, gameActions } from './rooms.mjs';
-import { cover, help, resultNotice, resultPath, resultState, role, statistics, orders } from './cabinet.mjs';
+import { cover, resultNotice, resultPath, resultState, role, statistics, orders } from './cabinet.mjs';
 import { accountForm } from './auth.mjs';
 function heading(title, note, actions = '') {
-  return `<header class="cabinet-heading"><div><span class="eyebrow">Личный архив детектива</span><h1>${title}</h1><p class="muted">${note}</p></div>${actions ? '<div class="actions">' + actions + '</div>' : ''}</header>`;
+  return `<header class="cabinet-heading"><div><h1>${title}</h1><p class="muted">${note}</p></div>${actions ? '<div class="actions">' + actions + '</div>' : ''}</header>`;
 }
 function activeCard(g) {
   const remaining = Math.max(0, g.remaining_seconds ?? g.duration_seconds - g.elapsed_seconds);
@@ -64,8 +64,7 @@ export function profile(data) {
     otherCases +
     (data.stats.played
       ? `<details class="progress-details"><summary>Мои результаты · ${data.stats.played} завершено</summary>${statistics(data)}<a href="/history">Открыть историю расследований</a></details>`
-      : '') +
-    help()
+      : '')
   );
 }
 
@@ -103,23 +102,24 @@ export function historyPage(data) {
   if (!finished.length)
     return (
       title +
-      '<section class="empty"><h2>Первая история ещё впереди</h2><p>Откройте доступное дело или присоединитесь к друзьям. Текущие комнаты находятся в разделе «Мои расследования».</p><a class="button" href="/profile">К расследованиям</a></section>' +
-      help()
+      '<section class="empty"><h2>Первая история ещё впереди</h2><p>Откройте доступное дело или присоединитесь к друзьям. Текущие комнаты находятся в разделе «Мои расследования».</p><a class="button" href="/profile">К расследованиям</a></section>'
     );
   const options = [...new Map(finished.map((g) => [g.product_id, g.title])).entries()]
     .map(([id, title]) => `<option value="${escape(id)}">${escape(title)}</option>`)
     .join('');
   return (
     title +
-    `<section id="my-games"><h2 id="history-heading" class="visually-hidden">Завершённые прохождения</h2><div class="filters"><label><span>Результат</span><select id="status-filter"><option value="">Все результаты</option><option value="ready">Разбор готов</option><option value="checking">На проверке</option><option value="announcement">Ожидает объявления</option><option value="cancelled">Закрыта до старта</option></select></label><label><span>Дело</span><select id="game-filter"><option value="">Все дела</option>${options}</select></label><label><span>Моя роль</span><select id="role-filter"><option value="">Любая</option><option value="owner">Создатель комнаты</option><option value="member">Участник</option></select></label></div><div class="table-wrap"><table class="history"><thead><tr><th>Дело и команда</th><th>Попытка</th><th>Время игры</th><th>Гонорар</th><th>Результат</th><th>Действие</th></tr></thead><tbody id="history-body" data-limit="10"></tbody></table></div><div class="actions"><button type="button" class="button secondary" data-action="more-history" id="history-more" hidden>Показать ещё</button></div></section>` +
-    help()
+    `<section id="my-games"><h2 id="history-heading" class="visually-hidden">Завершённые прохождения</h2><div class="filters"><label><span>Результат</span><select id="status-filter"><option value="">Все результаты</option><option value="ready">Разбор готов</option><option value="checking">На проверке</option><option value="announcement">Ожидает объявления</option><option value="cancelled">Закрыта до старта</option></select></label><label><span>Дело</span><select id="game-filter"><option value="">Все дела</option>${options}</select></label><label><span>Моя роль</span><select id="role-filter"><option value="">Любая</option><option value="owner">Создатель комнаты</option><option value="member">Участник</option></select></label></div><div class="table-wrap"><table class="history"><thead><tr><th>Дело и команда</th><th>Попытка</th><th>Время игры</th><th>Гонорар</th><th>Результат</th><th>Действие</th></tr></thead><tbody id="history-body" data-limit="10"></tbody></table></div><div class="actions"><button type="button" class="button secondary" data-action="more-history" id="history-more" hidden>Показать ещё</button></div></section>`
   );
 }
 export function accountPage(data) {
   return (
-    heading('Мой профиль', 'Личные данные, безопасность и статистика расследований.') +
+    heading(
+      'Мой профиль',
+      'Личные данные, безопасность и статистика расследований.',
+      button('Выйти из аккаунта', 'logout', '', true),
+    ) +
     `<section class="account-section"><h2>Личные данные</h2>${accountForm(data.account, data.stats, 'details')}</section><section class="account-section"><h2>Сменить пароль</h2>${accountForm(data.account, data.stats, 'security')}</section><section class="account-section"><h2>Мои результаты</h2>${statistics(data)}</section>` +
-    orders(data) +
-    `<section class="account-section"><h2>Помощь с аккаунтом</h2><p>Если возникли проблемы со входом, напишите в поддержку. Отправка писем восстановления пока недоступна.</p>${help()}</section>`
+    orders(data)
   );
 }
