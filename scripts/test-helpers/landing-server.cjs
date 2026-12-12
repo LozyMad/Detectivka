@@ -23,13 +23,14 @@ async function serve() {
   const { rows: [staff] } = await database.query("SELECT id FROM users WHERE username='staff'");
   await database.query("INSERT INTO scenarios (id,name,created_by) VALUES (9,'Время взаймы',1)");
   await database.query("INSERT INTO questions (scenario_id,question_text) VALUES (9,'Вопрос для проверки')");
+  await database.query("INSERT INTO scenarios (id,name,created_by) VALUES (10,'Ставка на молчание',1)");
   await require('../../backend/services/playerCatalogSeed').seedCatalog();
 
   const app = express();
   app.use(express.json());
   app.use('/api/player', require('../../backend/routes/player'));
   app.use(express.static(frontend));
-  app.get(['/register', '/profile', '/account-login', '/catalog', '/room', '/forgot-password'], (_, res) =>
+  app.get(['/register', '/profile', '/history', '/account', '/result', '/account-login', '/catalog', '/room', '/forgot-password'], (_, res) =>
     res.sendFile(path.join(frontend, 'player.html')));
   // Test ends at the game boundary. Never touch uploaded scenarios, the board or the working game.
   app.get('/game', (_, res) => res.send('<title>Комната открыта</title>'));
@@ -39,7 +40,7 @@ async function serve() {
       admin: generateToken({ id: 1 }), staff: generateToken(staff),
     });
   });
-  process.once('disconnect', () => server.close(() => process.exit(0)));
+  process.once('disconnect', () => { server.close(() => process.exit(0)); server.closeAllConnections(); });
 }
 serve().catch(error => {
   console.error(error);

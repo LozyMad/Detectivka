@@ -1,18 +1,25 @@
 export function escape(value) {
   const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-  return String(value ?? '').replace(/[&<>"']/g, char => entities[char]);
+  return String(value ?? '').replace(/[&<>"']/g, (char) => entities[char]);
 }
 
-export const money = value => Number(value).toLocaleString('ru-RU') + ' ₽';
-export const minutes = value => Math.floor(Number(value) / 60) + ' мин';
-export const time = value => minutes(value) + ' ' + String(Math.floor(Number(value) % 60)).padStart(2, '0') + ' сек';
-export const date = value => new Date(value).toLocaleDateString('ru-RU');
-export const statuses = { running: 'Идёт игра', paused: 'На паузе', finished: 'Завершена', pending: 'Ожидает начала' };
+export const money = (value) => Number(value).toLocaleString('ru-RU') + ' ₽';
+export const minutes = (value) => Math.floor(Number(value) / 60) + ' мин';
+export const time = (value) =>
+  minutes(value) + ' ' + String(Math.floor(Number(value) % 60)).padStart(2, '0') + ' сек';
+export const date = (value) => new Date(value).toLocaleDateString('ru-RU');
+export const statuses = {
+  running: 'Идёт игра',
+  paused: 'На паузе',
+  finished: 'Завершена',
+  pending: 'Ожидает начала',
+};
 export const formError = '<div class="form-message" role="alert"></div>';
 
 export function attemptsRemaining(value) {
   const n = Math.max(0, Math.trunc(Number(value) || 0));
-  const last = n % 10, teen = n % 100;
+  const last = n % 10,
+    teen = n % 100;
   if (last === 1 && teen !== 11) return n + ' попытка осталась';
   if (last >= 2 && last <= 4 && (teen < 12 || teen > 14)) return n + ' попытки осталось';
   return n + ' попыток осталось';

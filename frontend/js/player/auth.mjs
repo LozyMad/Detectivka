@@ -1,20 +1,17 @@
 import { button, escape, field, formError, password } from './ui.mjs';
 
 export const demoId = 'borrowed-time';
-export const demoProfilePath = '/profile?demo=borrowed-time#my-library';
+export const demoProfilePath = '/profile?demo=borrowed-time';
 
 export function authLinks(demo, attribution) {
   const suffix = demo ? '?demo=' + demoId : '';
-  const link = path => attribution?.withCampaign(path + suffix) ?? path + suffix;
+  const link = (path) => attribution?.withCampaign(path + suffix) ?? path + suffix;
   return { login: link('/account-login'), register: link('/register'), forgot: link('/forgot-password') };
 }
 
 export function accountNav(account, links) {
   if (!account) return `<a class="button small" href="${escape(links.login)}">Войти</a>`;
-  const icon = `<svg class="account-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/>
-    <path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>`;
-  return button(icon + escape(account.username), 'account', '', true);
+  return `<details class="account-menu"><summary aria-label="Меню профиля">${escape(account.username)} <span aria-hidden="true">⌄</span></summary><div class="account-dropdown"><a href="/account">Мой профиль</a><a href="/how-to-play">Помощь</a>${button('Выйти из аккаунта', 'logout', '', true)}</div></details>`;
 }
 
 function formContent(kind, demo, links, localMode) {
@@ -23,11 +20,20 @@ function formContent(kind, demo, links, localMode) {
     case 'register':
       return {
         title: demo ? 'Играть в «Время взаймы» бесплатно' : 'Создать аккаунт',
-        note: demo ? 'После регистрации демо «Время взаймы» появится в вашей библиотеке бесплатно.'
+        note: demo
+          ? 'После регистрации демо «Время взаймы» появится в вашей библиотеке бесплатно.'
           : 'Библиотека дел и история прохождений в одном месте.',
-        fields: field('Как к вам обращаться', 'username', 'text', '', 'required minlength="2" maxlength="40" autocomplete="nickname"') +
+        fields:
+          field(
+            'Как к вам обращаться',
+            'username',
+            'text',
+            '',
+            'required minlength="2" maxlength="40" autocomplete="nickname"',
+          ) +
           field('Email', 'email', 'email', '', 'required maxlength="254" autocomplete="email"') +
-          password('Пароль', 'password') + password('Повторите пароль', 'confirm_password') +
+          password('Пароль', 'password') +
+          password('Повторите пароль', 'confirm_password') +
           `<label class="check"><input type="checkbox" name="accept_terms" required>
             <span>Принимаю <a href="/player-terms.html" target="_blank" rel="noopener">условия использования</a>
             и <a href="/player-privacy.html" target="_blank" rel="noopener">политику конфиденциальности</a>.</span>
@@ -38,24 +44,35 @@ function formContent(kind, demo, links, localMode) {
     case 'login':
       return {
         title: 'С возвращением',
-        note: demo ? 'Войдите, чтобы открыть бесплатное дело «Время взаймы».' : 'Войдите в свой кабинет, чтобы продолжить расследование.',
-        fields: field('Email', 'email', 'email', '', 'required autocomplete="email"') + password('Пароль', 'password', 'current-password'),
+        note: demo
+          ? 'Войдите, чтобы открыть бесплатное дело «Время взаймы».'
+          : 'Войдите в свой кабинет, чтобы продолжить расследование.',
+        fields:
+          field('Email', 'email', 'email', '', 'required autocomplete="email"') +
+          password('Пароль', 'password', 'current-password'),
         submit: 'Войти',
         links: `<a href="${escape(links.register)}">Создать аккаунт</a><a href="${escape(links.forgot)}">Забыли пароль?</a>`,
       };
     case 'reset':
       return {
-        title: 'Новый пароль', note: 'Ссылка одноразовая. После смены пароля нужно войти снова.',
+        title: 'Новый пароль',
+        note: 'Ссылка одноразовая. После смены пароля нужно войти снова.',
         fields: password('Новый пароль', 'password') + password('Повторите пароль', 'confirm_password'),
-        submit: 'Сохранить пароль', links: back,
+        submit: 'Сохранить пароль',
+        links: back,
       };
     case 'forgot':
       return {
         title: 'Восстановить доступ',
-        note: localMode ? 'Укажите email, с которым вы зарегистрировались.'
+        note: localMode
+          ? 'Укажите email, с которым вы зарегистрировались.'
           : 'Отправка писем пока не подключена. Восстановление доступа через email временно недоступно.',
         fields: field('Email аккаунта', 'email', 'email', '', 'required autocomplete="email"'),
-        submit: 'Получить ссылку', links: back, unavailable: !localMode,
+        submit: 'Получить ссылку',
+        links:
+          back +
+          '<a href="https://t.me/detektum" target="_blank" rel="noopener">Помощь со входом в Telegram</a>',
+        unavailable: !localMode,
       };
   }
 }
@@ -72,23 +89,38 @@ export function authPage(kind, demo, links, localMode) {
       <span class="eyebrow">${kind === 'register' ? 'Начало расследования' : 'Детектум'}</span>
       <h1>${form.title}</h1>
       <p class="muted">${form.note}</p>
-      ${form.unavailable ? '' : `<form data-form="${kind}" method="post">
+      ${
+        form.unavailable
+          ? ''
+          : `<form data-form="${kind}" method="post">
         ${formError}${form.fields}<button class="button" type="submit">${form.submit}</button>
-      </form>`}
+      </form>`
+      }
       <div class="auth-links">${form.links}</div>
     </div>
   </div>`;
 }
 
-export function accountForm(account, stats) {
-  return `<p class="muted">${stats ? `Завершено игр: ${stats.played} · Рейтинг: ${stats.rating}` : 'Ваш личный архив'}</p>
-    <form data-form="account" method="post">${formError}
-      ${field('Имя', 'username', 'text', account.username, 'required minlength="2" maxlength="40" autocomplete="nickname"')}
-      ${field('Email', 'email', 'email', account.email, 'required autocomplete="email"')}
-      ${password('Текущий пароль', 'current_password', 'current-password', false)}
-      <p class="muted">Нужен при смене email или пароля.</p>
-      ${password('Новый пароль (необязательно)', 'new_password', 'new-password', false)}
-      ${password('Повторите новый пароль', 'confirm_password', 'new-password', false)}
-      <button type="submit" class="button">Сохранить изменения</button>
-    </form><hr>${button('Выйти из аккаунта', 'logout', '', true)}`;
+export function accountForm(account, stats, mode = 'details') {
+  const personal = mode === 'details';
+  return `<form data-form="${personal ? 'account-details' : 'account-security'}" method="post">${formError}${
+    personal
+      ? field(
+          'Имя',
+          'username',
+          'text',
+          account.username,
+          'required minlength="2" maxlength="40" autocomplete="nickname"',
+        ) +
+        field('Email', 'email', 'email', account.email, 'required autocomplete="email"') +
+        password('Текущий пароль для смены email', 'current_password', 'current-password', false)
+      : '<input type="hidden" name="username" value="' +
+        escape(account.username) +
+        '"><input type="hidden" name="email" value="' +
+        escape(account.email) +
+        '">' +
+        password('Текущий пароль', 'current_password', 'current-password') +
+        password('Новый пароль', 'new_password') +
+        password('Повторите новый пароль', 'confirm_password')
+  }<p class="muted">${personal ? 'Для изменения имени пароль не нужен. При смене email введите текущий пароль.' : 'После смены пароля остальные сеансы будут завершены.'}</p><button type="submit" class="button">${personal ? 'Сохранить личные данные' : 'Сменить пароль'}</button></form>`;
 }

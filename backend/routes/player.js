@@ -1,5 +1,5 @@
 const express = require('express');
-const {cabinet,localMode,SESSION_MS,demoFunnel} = require('../services/playerRuntime');
+const {cabinet,localMode,SESSION_MS,demoFunnel,guests} = require('../services/playerRuntime');
 const {authenticateToken,adminRequired} = require('../middleware/auth');
 const router = express.Router();
 const COOKIE = 'detectum_account';
@@ -63,6 +63,7 @@ router.post('/admin/reviews/:id',authenticateToken,adminRequired,(req,res)=>res.
 router.post('/invite/join',throttle,wrap(async(req,res)=>{
   let account=null;try{account=await cabinet.authenticate(token(req));}catch(error){if(error.status!==401)throw error;}
   const identity = await cabinet.shared.join(req.body?.invite_token,account);
+  if(account && !identity.shared_access.is_owner) identity.cabinet_run=await guests.remember(account.id,identity);
   if (allowMetrics(req) && !req.body?.disable_metrics && !identity.shared_access.is_owner) {
     backgroundMetric(demoFunnel.guestJoined(identity.room.id));
   }
@@ -70,13 +71,15 @@ router.post('/invite/join',throttle,wrap(async(req,res)=>{
 }));
 router.use(auth);
 router.get('/session',wrap(async(req,res)=>res.json({account:req.player,local_mode:localMode})));
-router.get('/profile',wrap(async(req,res)=>res.json({account:req.player,...await cabinet.profile(req.player.id)})));
+router.get('/profile',wrap(async(req,res)=>res.json({account:req.player,...await guests.profile(req.player.id)})));
 router.patch('/account',throttle,wrap(async(req,res)=>authResult(res,await cabinet.updateAccount(req.player.id,req.body||{}))));
 router.post('/orders',localOnly,wrap(async(req,res)=>res.status(201).json({order:await cabinet.purchase(req.player.id,req.body||{})})));
 router.post('/games',wrap(async(req,res)=>{const run=await cabinet.start(req.player.id,req.body||{});res.status(201).json(await cabinet.enter(req.player.id,run.id));}));
 router.post('/games/join',throttle,wrap(async(req,res)=>{const run=await cabinet.join(req.player.id,req.body||{});res.json(await cabinet.enter(req.player.id,run.id));}));
+router.get('/games/:id/participants',wrap(async(req,res)=>res.json(await guests.participants(req.player.id,req.params.id))));
+router.put('/games/:id/readiness',wrap(async(req,res)=>res.json(await guests.setReady(req.player.id,req.params.id,req.body?.ready))));
 router.post('/games/:id/enter',wrap(async(req,res)=>res.json(await cabinet.enter(req.player.id,req.params.id))));
 router.post('/games/:id/control',wrap(async(req,res)=>res.json({game:await cabinet.control(req.player.id,req.params.id,req.body?.action,{confirmed:req.body?.confirmed===true})})));
-router.get('/games/:id/result',wrap(async(req,res)=>res.json(await cabinet.result(req.player.id,req.params.id))));
+router.get('/games/:id/result',wrap(async(req,res)=>res.json(await guests.result(req.player.id,req.params.id))));
 router.use((error,req,res,next)=>{if(res.headersSent)return next(error);const conflict=error.code==='23505'||String(error.code).startsWith('SQLITE_CONSTRAINT');if(!error.status&&!conflict)console.error('[Player cabinet]',error);res.status(error.status||(conflict?409:500)).json({...((error.code==='ROOM_FINISHED')?{code:error.code}:{}),error:error.status?error.message:conflict?'Эти данные уже используются':'Не удалось выполнить действие. Попробуйте ещё раз'});});
 module.exports=router;

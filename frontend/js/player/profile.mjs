@@ -1,105 +1,125 @@
-import { button, date, escape, minutes, money, statuses, time } from './ui.mjs';
-import { bundles, catalog, library } from './library.mjs';
+import { button, date, escape, minutes, time } from './ui.mjs';
+import { library } from './library.mjs';
 import { currentRoom, gameActions } from './rooms.mjs';
-import { demoId } from './auth.mjs';
-
-function historyRow(game) {
-  const started = !!game.game_start_time;
-  const finished = game.state === 'finished';
-  const score = game.scoring;
-  const fee = !finished ? '—' : !started ? 'Не запускалась' : score?.fee ?? game.score ?? 'Ожидает проверки';
-  const points = score?.points == null ? '' : score.points + ' из ' + score.max_points + ' за ответы · ';
-  const summary = finished && started && score ? `<small>${points}поездки: ${score.trips ?? 0}${game.ranked ? ' · в рейтинге' : ''}</small>` : '';
-  return `<tr>
-    <td class="game-name">${escape(game.title)}<small>${escape(game.team_name)} · ${date(game.created_at)}</small></td>
-    <td data-label="Попытка">${game.is_owner ? game.attempt_number + '/' + (game.max_attempts || '—') : 'Участник команды'}</td>
-    <td data-label="Время">${time(game.elapsed_seconds)}</td>
-    <td data-label="Гонорар">${fee}${summary}</td>
-    <td data-label="Статус"><span class="status ${escape(game.state)}">${statuses[game.state] || escape(game.state)}</span></td>
-    <td><div class="actions">${gameActions(game)}</div></td>
-  </tr>`;
+import { cover, help, resultNotice, resultPath, resultState, role, statistics, orders } from './cabinet.mjs';
+import { accountForm } from './auth.mjs';
+function heading(title, note, actions = '') {
+  return `<header class="cabinet-heading"><div><span class="eyebrow">Личный архив детектива</span><h1>${title}</h1><p class="muted">${note}</p></div>${actions ? '<div class="actions">' + actions + '</div>' : ''}</header>`;
+}
+function activeCard(g) {
+  const remaining = Math.max(0, g.remaining_seconds ?? g.duration_seconds - g.elapsed_seconds);
+  const status = {
+    pending: 'Комната готова',
+    running: 'Расследование идёт',
+    paused: 'Расследование на паузе',
+  }[g.state];
+  return `<article class="panel active-game" data-room-card="${escape(g.id)}"><div class="active-heading"><span class="eyebrow">${status}</span><span class="role-badge">${role(g)}</span></div><h3>${escape(g.title)}</h3><p class="muted">Команда «${escape(g.team_name)}»</p>${g.state === 'pending' ? '<p>Пригласите друзей. Отсчёт начнётся после нажатия «Начать расследование» в комнате.</p>' : `<p class="room-time"><span>Осталось</span> <strong data-remaining="${remaining}" data-room-state="${g.state}" data-snapshot="${Date.now()}">${time(remaining)}</strong></p>`}${g.state === 'paused' ? '<p class="muted">Открытие комнаты сохранит паузу. Продолжить отсчёт можно внутри игры.</p>' : ''}<div class="actions">${gameActions(g)}</div></article>`;
+}
+function nextCase(p, games) {
+  const replay = games.some((g) => g.product_id === p.id && g.state === 'finished' && g.game_start_time);
+  return `<section class="panel next-investigation">${cover(p, 'next-poster', true)}<div><span class="eyebrow">${replay ? 'Новое прохождение' : 'Готово к расследованию'}</span><h2>${escape(p.title)}</h2><p>${escape(p.description)}</p><p class="case-meta">${minutes(p.duration_seconds)} · ${p.price === 0 ? 'Бесплатно для всей команды' : 'Дело в вашей библиотеке'}</p><div class="actions">${button(replay ? 'Создать новую комнату' : 'Создать комнату', 'new-game', p.id)}${button('О деле', 'case', p.id, true)}</div><p class="muted">Друзья войдут по ссылке. Вы сами запустите таймер, когда соберётесь.</p></div></section>`;
+}
+export function profile(data) {
+  const active = data.games.filter((g) => g.state !== 'finished');
+  const priority = { running: 0, pending: 1, paused: 2 };
+  active.sort((a, b) => priority[a.state] - priority[b.state]);
+  const available = data.products.filter(
+    (p) => p.owned && p.attempts_left > 0 && !currentRoom(data.games, p.id),
+  );
+  const next = active.length ? null : available.find((p) => p.price === 0) || available[0];
+  const others = data.products.filter(
+    (p) => p.owned && !active.some((g) => g.product_id === p.id) && p.id !== next?.id,
+  );
+  const current = active.length
+    ? `
+    <section class="current-rooms">
+      <div class="section-heading">
+        <h2>${active.length === 1 ? 'Текущая комната' : 'Текущие комнаты'}</h2>
+        <a href="/history">Завершённые прохождения</a>
+      </div>
+      <div class="active-rooms">${active.map(activeCard).join('')}</div>
+    </section>`
+    : '';
+  const otherCases = others.length
+    ? `
+    <section id="my-library" class="scroll-target">
+      <div class="section-heading">
+        <h2>${active.length || next ? 'Другие дела в библиотеке' : 'Моя библиотека'}</h2>
+        <a class="button secondary small" href="/catalog">Каталог дел</a>
+      </div>
+      ${library({ ...data, products: others }, false, true)}
+    </section>`
+    : '<div id="my-library" class="library-shortcut"><a href="/catalog">Выбрать другое расследование в каталоге →</a></div>';
+  return (
+    heading(
+      'Привет, ' + escape(data.account.username),
+      active.length ? 'Ваши комнаты и доступные расследования.' : 'Соберите друзей и начните расследование.',
+      button('Войти по приглашению', 'join', '', true),
+    ) +
+    current +
+    '<div id="result-notices" aria-live="polite">' +
+    resultNotice(data.games) +
+    '</div>' +
+    (next ? nextCase(next, data.games) : '') +
+    otherCases +
+    (data.stats.played
+      ? `<details class="progress-details"><summary>Мои результаты · ${data.stats.played} завершено</summary>${statistics(data)}<a href="/history">Открыть историю расследований</a></details>`
+      : '') +
+    help()
+  );
 }
 
+function historyRow(g) {
+  const result = resultState(g);
+  return `<tr><td class="game-name">${escape(g.title)}<small>${escape(g.team_name)} · ${date(g.created_at)}</small><small>${role(g)}</small></td><td data-label="Попытка">${g.is_owner ? g.attempt_number + '/' + (g.max_attempts || '—') : 'Участник'}</td><td data-label="Время игры">${time(g.elapsed_seconds)}</td><td data-label="Гонорар">${g.scoring?.fee ?? g.score ?? '—'}</td><td data-label="Результат"><span class="status ${result.id}">${result.label}</span></td><td><a class="button secondary small" href="${resultPath(g.id)}">${result.id === 'ready' ? 'Посмотреть разбор' : result.id === 'cancelled' ? 'Подробнее' : 'Статус проверки'}</a></td></tr>`;
+}
 export function renderHistory(document, games) {
-  const status = document.getElementById('status-filter').value;
-  const product = document.getElementById('game-filter').value;
-  const filtered = games.filter(g => (!status || g.state === status) && (!product || g.product_id === product));
-  const empty = games.length ? 'Нет игр с выбранными фильтрами' : 'Ваша первая история ещё впереди. Выберите демо или присоединитесь к команде.';
-  document.getElementById('history-body').innerHTML = filtered.length ? filtered.map(historyRow).join('')
-    : `<tr><td colspan="6"><div class="empty">${empty}</div></td></tr>`;
+  const status = document.getElementById('status-filter')?.value || '',
+    product = document.getElementById('game-filter')?.value || '',
+    roleFilter = document.getElementById('role-filter')?.value || '';
+  const selected = games.filter(
+    (g) =>
+      g.state === 'finished' &&
+      (!status || resultState(g).id === status) &&
+      (!product || g.product_id === product) &&
+      (!roleFilter || (roleFilter === 'owner') === !!g.is_owner),
+  );
+  const limit = Number(document.getElementById('history-body').dataset.limit || 10);
+  document.getElementById('history-body').innerHTML = selected.length
+    ? selected.slice(0, limit).map(historyRow).join('')
+    : '<tr><td colspan="6"><div class="empty">Нет прохождений с выбранными фильтрами. ' +
+      button('Сбросить фильтры', 'reset-history', '', true) +
+      '</div></td></tr>';
+  const more = document.getElementById('history-more');
+  if (more) more.hidden = selected.length <= limit;
 }
-
-function history(products) {
-  const options = products.map(p => `<option value="${escape(p.id)}">${escape(p.title)}</option>`);
-  return `<section id="my-games" class="scroll-target">
-    <div class="section-heading">
-      <div class="section-title"><span class="eyebrow">Журнал расследований</span>
-      <h2 id="history-heading" tabindex="-1">История игр</h2></div>
-      <div class="actions">${button('Присоединиться', 'join', '', true)}${button('Создать игру', 'new-game')}</div>
-    </div>
-    <div class="filters">
-      <select id="status-filter" aria-label="Статус игры">
-        <option value="">Все статусы</option>
-        ${Object.entries(statuses).map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}
-      </select>
-      <select id="game-filter" aria-label="Дело"><option value="">Все дела</option>${options.join('')}</select>
-    </div>
-    <div class="table-wrap">
-      <table class="history"><thead><tr><th>Дело и дата</th><th>Попытка</th><th>Время игры</th><th>Гонорар</th>
-        <th>Статус</th><th>Действия</th></tr></thead><tbody id="history-body"></tbody>
-      </table>
-    </div>
-    <p class="muted history-note">В рейтинг входит первое завершённое прохождение каждого платного дела:
-      до 2000 рейтинговых баллов за дело. Демо и повторные прохождения не меняют рейтинг. Гонорар появится после проверки.</p>
-  </section>`;
+export function historyPage(data) {
+  const finished = data.games.filter((g) => g.state === 'finished');
+  const title = heading(
+    'История расследований',
+    'Завершённые прохождения, результаты и разбор ответов.',
+    '<a class="button secondary" href="/profile">Мои расследования</a>',
+  );
+  if (!finished.length)
+    return (
+      title +
+      '<section class="empty"><h2>Первая история ещё впереди</h2><p>Откройте доступное дело или присоединитесь к друзьям. Текущие комнаты находятся в разделе «Мои расследования».</p><a class="button" href="/profile">К расследованиям</a></section>' +
+      help()
+    );
+  const options = [...new Map(finished.map((g) => [g.product_id, g.title])).entries()]
+    .map(([id, title]) => `<option value="${escape(id)}">${escape(title)}</option>`)
+    .join('');
+  return (
+    title +
+    `<section id="my-games"><h2 id="history-heading" class="visually-hidden">Завершённые прохождения</h2><div class="filters"><label><span>Результат</span><select id="status-filter"><option value="">Все результаты</option><option value="ready">Разбор готов</option><option value="checking">На проверке</option><option value="announcement">Ожидает объявления</option><option value="cancelled">Закрыта до старта</option></select></label><label><span>Дело</span><select id="game-filter"><option value="">Все дела</option>${options}</select></label><label><span>Моя роль</span><select id="role-filter"><option value="">Любая</option><option value="owner">Создатель комнаты</option><option value="member">Участник</option></select></label></div><div class="table-wrap"><table class="history"><thead><tr><th>Дело и команда</th><th>Попытка</th><th>Время игры</th><th>Гонорар</th><th>Результат</th><th>Действие</th></tr></thead><tbody id="history-body" data-limit="10"></tbody></table></div><div class="actions"><button type="button" class="button secondary" data-action="more-history" id="history-more" hidden>Показать ещё</button></div></section>` +
+    help()
+  );
 }
-
-function welcome({ account, stats, games }) {
-  const rank = stats.rank ? stats.rank + ' / ' + stats.total_players : '—';
-  const active = games.find(g => g.state !== 'finished');
-  return `<section class="welcome">
-    <span class="eyebrow">Личный кабинет</span><h1>Привет, ${escape(account.username)}</h1>
-    <p class="muted">Город хранит тайны. Здесь — ваши расследования, команда и все пройденные дела.</p>
-    <div class="stats">
-      <div class="stat"><strong>${rank}</strong><span>Место в рейтинге</span></div>
-      <div class="stat"><strong>${stats.played}</strong><span>Игр завершено</span></div>
-      <div class="stat"><strong>${stats.purchased}</strong><span>Дел куплено</span></div>
-      <div class="stat"><strong>${stats.rating}</strong><span>Общий рейтинг · без демо</span></div>
-    </div>
-  </section>` + (active ? `<section class="panel active-game">
-    <span class="eyebrow">${statuses[active.state]}</span><h3>${escape(active.title)}</h3>
-    <p>Команда ${escape(active.team_name)} · ${time(active.elapsed_seconds)} в игре</p>
-    <div class="actions">${gameActions(active)}</div>
-  </section>` : '');
-}
-
-function quickLinks({ products, games }) {
-  const demo = products.find(p => p.id === demoId && p.owned && p.price === 0 && p.attempts_left > 0);
-  const suggestDemo = demo && !currentRoom(games, demo.id);
-  const suggestion = suggestDemo ?
-    `<span class="eyebrow">Первое знакомство · ${minutes(demo.duration_seconds)}</span><h3>${escape(demo.title)}</h3>
-      <p>Освойте поездки, улики и ответы в бесплатном расследовании.</p>${button('Играть в демо', 'new-game', demo.id)}` :
-    '<h3>Выберите дело</h3><p>Ваша библиотека — в каталоге ниже.</p><a class="button" href="#catalog">Открыть каталог</a>';
-  return `<section class="quick-grid">
-    <article class="panel">${suggestion}</article>
-    <article class="panel"><span class="eyebrow">Готовимся к расследованию</span><h3>Как устроена игра</h3>
-      <p>От первой улики до итоговой версии: краткий гид по платформе.</p>
-      <a class="button secondary small" href="/how-to-play">Как играть</a>
-    </article>
-  </section>`;
-}
-
-function purchases(orders) {
-  if (!orders.length) return '';
-  const items = orders.map(o => `<li><span>${escape(o.title)}
-    <small class="muted"> · ${date(o.created_at)}</small><br>
-    <small class="muted">Тестовая покупка · без списания денег</small></span><strong>${money(o.amount)}</strong></li>`);
-  return `<section><h2>Мои покупки</h2><ul class="orders">${items.join('')}</ul></section>`;
-}
-
-export function profile(data, demoRequested) {
-  const notice = data.local_mode
-    ? '<p class="notice">Локальный режим: покупки тестовые, деньги не списываются. Восстановление пароля работает через ссылку на странице.</p>' : '';
-  return welcome(data) + library(data, demoRequested) + quickLinks(data) + history(data.products)
-    + bundles(data) + catalog() + purchases(data.orders) + notice;
+export function accountPage(data) {
+  return (
+    heading('Мой профиль', 'Личные данные, безопасность и статистика расследований.') +
+    `<section class="account-section"><h2>Личные данные</h2>${accountForm(data.account, data.stats, 'details')}</section><section class="account-section"><h2>Сменить пароль</h2>${accountForm(data.account, data.stats, 'security')}</section><section class="account-section"><h2>Мои результаты</h2>${statistics(data)}</section>` +
+    orders(data) +
+    `<section class="account-section"><h2>Помощь с аккаунтом</h2><p>Если возникли проблемы со входом, напишите в поддержку. Отправка писем восстановления пока недоступна.</p>${help()}</section>`
+  );
 }

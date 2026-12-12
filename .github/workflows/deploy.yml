@@ -29,7 +29,7 @@ jobs:
           node-version: '22'
 
       - name: Check server stability and public landing assets
-        run: node --test scripts/test-server-stability.cjs scripts/test-landing.cjs
+        run: node --test scripts/test-server-stability.cjs scripts/test-landing.cjs scripts/test-demo-library.cjs scripts/test-ai-grading-ui.cjs
 
       - name: Check deploy secret
         run: |

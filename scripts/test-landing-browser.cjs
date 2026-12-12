@@ -210,13 +210,14 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     })) await page.fill('[name=' + name + ']', value);
     await page.check('[name=accept_terms]');
     await page.click('[type=submit]');
-    await page.waitForSelector('.demo-prompt [data-action=new-game]');
-    assert.equal(new URL(page.url()).hash, '#my-library');
-    assert.ok(await inView(page, '.demo-prompt [data-action=new-game]'));
+    await page.waitForSelector('.next-investigation [data-action=new-game]');
+    assert.equal(new URL(page.url()).hash, '');
+    assert.ok(await inView(page, '.next-investigation [data-action=new-game]'));
     assert.equal((await stats()).total.starts, 0);
-    await page.click('.demo-prompt [data-action=new-game]');
+    await page.click('.next-investigation [data-action=new-game]');
     await page.waitForSelector('[data-form=new-game]');
     assert.equal(await page.inputValue('[name=product_id]:checked'), 'borrowed-time');
+    await page.fill('[name=team_name]','Команда проверки');
     const created = page.waitForResponse(r => r.url().endsWith('/api/player/games'));
     await page.click('[data-form=new-game] [type=submit]');
     const response = await created;
@@ -237,7 +238,7 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
       assert.equal(result.status(), 200);
     }
     await page.goto('/register?demo=borrowed-time');
-    await page.waitForSelector('.demo-prompt [data-action=enter]');
+    await page.waitForSelector('.active-game [data-action=enter]');
     const report = await stats();
     for (const key of ['visits','demo_clicks','demo_details','paid_details','registration_views','registrations','rooms','guests','starts']) {
       assert.equal(report.total[key],1,key);

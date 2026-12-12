@@ -1,6 +1,7 @@
-import { accountForm, accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs';
+import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs';
 import { bundles, caseDetails, catalog, checkout, renderCatalog } from './library.mjs';
-import { profile, renderHistory } from './profile.mjs';
+import { profile, renderHistory, historyPage, accountPage } from './profile.mjs';
+import { markResultRead, resultNotice, resultPath } from './cabinet.mjs';
 import {
   creationDialog,
   currentRoom,
@@ -32,11 +33,19 @@ export function startPlayer(window) {
   let catalogSearch = '';
   let localMode = false;
   let toastTimer, stopResultWatch, stopRoomResultWatch;
+  let clockTimer,
+    refreshTimer,
+    teamTimer,
+    departed = false;
 
   dialog.addEventListener('close', () => stopResultWatch?.());
   window.addEventListener('pagehide', () => {
     stopResultWatch?.();
     stopRoomResultWatch?.();
+    departed = true;
+    window.clearTimeout(clockTimer);
+    window.clearTimeout(refreshTimer);
+    window.clearTimeout(teamTimer);
   });
 
   function toast(message) {
@@ -78,17 +87,24 @@ export function startPlayer(window) {
 
   function renderNav() {
     nav.innerHTML = accountNav(account, links);
+    document.querySelectorAll('.player-header nav a').forEach((link) => {
+      const current = link.getAttribute('href') === route;
+      if (current) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
   }
   function showDialog(title, body) {
     stopResultWatch?.();
     dialog.classList.remove('result-dialog');
+    dialog.dataset.team = '';
+    window.clearTimeout(teamTimer);
     dialog.innerHTML = `<div class="dialog-heading"><h2 id="dialog-title">${escape(title)}</h2>
       <button class="dialog-close" type="button" data-action="close" aria-label="Закрыть">×</button></div>${body}`;
     if (!dialog.open) dialog.showModal();
   }
 
   function applyFilters() {
-    renderCatalog(document, data.products, catalogFilter, catalogSearch);
+    renderCatalog(document, data.products, catalogFilter, catalogSearch, data.games);
   }
 
   async function loadProfile() {
@@ -96,13 +112,18 @@ export function startPlayer(window) {
     account = data.account;
     localMode = data.local_mode;
     renderNav();
-    content.innerHTML = profile(data, demoRequested);
-    renderHistory(document, data.games);
-    applyFilters();
+    content.innerHTML =
+      route === '/history'
+        ? historyPage(data)
+        : route === '/account'
+          ? accountPage(data)
+          : profile(data, demoRequested);
+    if (route === '/history' && document.getElementById('history-body')) renderHistory(document, data.games);
+    updateClocks();
   }
 
   async function loadCatalog() {
-    data = await api('/catalog');
+    data = await api(account ? '/profile' : '/catalog');
     localMode = data.local_mode;
     const signup = account ? '' : `<a class="button" href="${escape(links.register)}">Создать аккаунт</a>`;
     const notice = localMode
@@ -120,7 +141,7 @@ export function startPlayer(window) {
   }
 
   async function reload() {
-    if (route === '/profile') await loadProfile();
+    if (['/profile', '/history', '/account'].includes(route)) await loadProfile();
     else if (route === '/catalog') await loadCatalog();
   }
 
@@ -128,7 +149,7 @@ export function startPlayer(window) {
     if (account) return true;
     location.href = demoRequested
       ? links.login
-      : '/account-login?next=' + encodeURIComponent(route === '/catalog' ? '/catalog' : '/profile');
+      : '/account-login?next=' + encodeURIComponent(location.pathname + location.search);
     return false;
   }
 
@@ -150,8 +171,7 @@ export function startPlayer(window) {
 
   async function enter(id) {
     const game = data?.games?.find((g) => g.id === id);
-    if (game?.state === 'paused' && game.is_owner)
-      await api('/games/' + id + '/control', { action: 'resume' });
+
     launch(await api('/games/' + id + '/enter', {}));
   }
 
@@ -172,14 +192,7 @@ export function startPlayer(window) {
   }
 
   async function showHistory() {
-    dialog.close();
-    if (route !== '/profile') {
-      location.href = '/profile#my-games';
-      return;
-    }
-    await loadProfile();
-    document.getElementById('my-games').scrollIntoView({ block: 'start' });
-    document.getElementById('history-heading').focus({ preventScroll: true });
+    location.href = '/history';
   }
 
   async function result(id) {
@@ -281,14 +294,26 @@ export function startPlayer(window) {
     switch (action) {
       case 'room-result':
         return loadRoomResult();
+      case 'team':
+        return showTeam(id);
       case 'invite':
         return invite(id);
       case 'history':
         return showHistory();
+      case 'cabinet-result':
+        return cabinetResult();
+      case 'more-history':
+        document.getElementById('history-body').dataset.limit =
+          Number(document.getElementById('history-body').dataset.limit || 10) + 10;
+        return renderHistory(document, data.games);
+      case 'reset-history':
+        for (const id of ['status-filter', 'game-filter', 'role-filter'])
+          document.getElementById(id).value = '';
+        return renderHistory(document, data.games);
       case 'close':
         return dialog.close();
       case 'account':
-        if (account) showDialog('Данные аккаунта', accountForm(account, data?.stats));
+        if (account) location.href = '/account';
         return;
       case 'new-game':
         return newGame(id);
@@ -363,7 +388,8 @@ export function startPlayer(window) {
     applyFilters();
   });
   document.addEventListener('change', (event) => {
-    if (['status-filter', 'game-filter'].includes(event.target.id)) renderHistory(document, data.games);
+    if (['status-filter', 'game-filter', 'role-filter'].includes(event.target.id))
+      renderHistory(document, data.games);
     if (event.target.name === 'product_id' && event.target.type === 'radio')
       updateRoomSelection(dialog, data, event.target.value);
   });
@@ -378,12 +404,8 @@ export function startPlayer(window) {
         if (window.demoAttribution?.visit) values.visit = window.demoAttribution.visit;
         const response = await api('/' + kind, values);
         account = response.account;
-        const next = params.get('next');
-        location.href = demoRequested
-          ? demoProfilePath
-          : ['/catalog', '/profile'].includes(next)
-            ? next
-            : '/profile';
+        const next = safeNext(params.get('next'));
+        location.href = demoRequested ? demoProfilePath : next;
         break;
       }
       case 'forgot': {
@@ -402,7 +424,9 @@ export function startPlayer(window) {
         location.href = login.pathname + login.search;
         break;
       }
-      case 'account': {
+      case 'account':
+      case 'account-details':
+      case 'account-security': {
         const response = await api('/account', values, 'PATCH');
         account = response.account;
         dialog.close();
@@ -451,7 +475,7 @@ export function startPlayer(window) {
         await api('/games/' + values.run_id + '/control', { action: 'finish', confirmed: true });
         dialog.close();
         await reload();
-        await result(values.run_id);
+        location.href = resultPath(values.run_id);
     }
   }
 
@@ -468,7 +492,10 @@ export function startPlayer(window) {
       await submitForm(form, message);
     } catch (error) {
       const login =
-        error.status === 401 && ['new-game', 'checkout', 'account', 'finish'].includes(form.dataset.form)
+        error.status === 401 &&
+        ['new-game', 'checkout', 'account', 'account-details', 'account-security', 'finish'].includes(
+          form.dataset.form,
+        )
           ? `<a href="${escape(links.login)}">Войти снова</a>`
           : '';
       message.innerHTML = `<p class="error">${escape(error.message)}</p>${login}`;
@@ -499,14 +526,27 @@ export function startPlayer(window) {
     }
     switch (route) {
       case '/profile':
-        if (!account) {
-          location.replace(demoRequested ? links.login : '/account-login?next=/profile');
+      case '/history':
+      case '/account':
+      case '/result':
+        if (route === '/profile' && location.hash === '#my-games') {
+          location.replace('/history');
           return;
         }
+        if (!account) {
+          location.replace(
+            demoRequested
+              ? links.login
+              : '/account-login?next=' + encodeURIComponent(location.pathname + location.search),
+          );
+          return;
+        }
+        if (route === '/result') {
+          await cabinetResult();
+          break;
+        }
         await loadProfile();
-        if (location.hash === '#my-games')
-          document.getElementById('my-games').scrollIntoView({ block: 'start' });
-        else if (demoRequested) document.getElementById('my-library')?.scrollIntoView?.({ block: 'start' });
+        if (params.get('join') === '1') showDialog('Войти по приглашению', joinForm());
         break;
       case '/room': {
         const invite_token = location.hash.slice(1);
@@ -580,7 +620,13 @@ export function startPlayer(window) {
       { register: 'Регистрация', login: 'Вход', forgot: 'Восстановление доступа', reset: 'Новый пароль' }[
         authRoute
       ] || 'Личный кабинет';
-    document.title = pageTitle + ' — Детектум';
+    document.title =
+      ({
+        '/history': 'История расследований',
+        '/account': 'Мой профиль',
+        '/result': 'Разбор расследования',
+        '/catalog': 'Каталог дел',
+      }[route] || pageTitle) + ' — Детектум';
     const loading = authRoute === 'register' ? 'Открываем регистрацию…' : 'Открываем архив…';
     content.innerHTML = `<div class="loading" role="status">${loading}</div>`;
     renderNav();
@@ -595,6 +641,7 @@ export function startPlayer(window) {
       }
       renderNav();
       await openPage();
+      if (account && ['/profile', '/history'].includes(route)) startUpdates();
     } catch (error) {
       if (error.code === 'ROOM_FINISHED') {
         window.gameSession.clear();
@@ -609,6 +656,151 @@ export function startPlayer(window) {
       document.getElementById('retry-load').onclick = initialize;
     }
   }
+
+  function safeNext(raw) {
+    try {
+      const u = new URL(raw || '/profile', 'https://detektum.invalid');
+      if (
+        u.origin === 'https://detektum.invalid' &&
+        ['/profile', '/catalog', '/account', '/history', '/result'].includes(u.pathname)
+      )
+        return u.pathname + u.search;
+    } catch {}
+    return '/profile';
+  }
+  async function cabinetResult() {
+    stopResultWatch?.();
+    const id = params.get('game');
+    if (!id) throw new Error('Откройте результат из истории расследований');
+    content.innerHTML = `<header class="cabinet-heading"><div><span class="eyebrow">История расследований</span><h1>Разбор расследования</h1></div><a class="button secondary" href="/history">К истории</a></header><section class="panel result-page"><div id="cabinet-result-content" role="status">Загружаем результат…</div><button class="button secondary" data-action="cabinet-result" hidden id="result-retry">Обновить результат</button></section>`;
+    stopResultWatch = window.detektumResults.watch({
+      load: () => api('/games/' + encodeURIComponent(id) + '/result'),
+      isActive: () => !departed && route === '/result',
+      onResult: (value) => {
+        const host = document.getElementById('cabinet-result-content');
+        if (value.announcement_only) {
+          host.innerHTML =
+            '<h2>Расследование завершено</h2><p>Дождитесь объявления результатов организатором.</p>';
+        } else {
+          host.innerHTML = window.detektumResults.render(value);
+          if (value.scoring?.fee != null || value.run?.score != null) markResultRead(id);
+        }
+        document.getElementById('result-retry').hidden = !(value.scoring?.fee == null && !value.cancelled);
+      },
+      onError: (error) => {
+        document.getElementById('cabinet-result-content').innerHTML =
+          '<p class="error">' + escape(error.message) + '</p>';
+        document.getElementById('result-retry').hidden = false;
+      },
+    });
+  }
+  function updateClocks() {
+    window.clearTimeout(clockTimer);
+    const clocks = document.querySelectorAll('[data-remaining]');
+    for (const node of clocks) {
+      const seconds = Math.max(
+        0,
+        Number(node.dataset.remaining) -
+          (node.dataset.roomState === 'running'
+            ? Math.floor((Date.now() - Number(node.dataset.snapshot)) / 1000)
+            : 0),
+      );
+      const m = Math.floor(seconds / 60),
+        s = String(seconds % 60).padStart(2, '0');
+      node.textContent = m + ' мин ' + s + ' сек';
+    }
+    if (clocks.length && !departed) clockTimer = window.setTimeout(updateClocks, 1000);
+  }
+  async function refreshCabinet() {
+    if (departed || document.hidden || dialog.open) return;
+    try {
+      const latest = await api('/profile');
+      const changed =
+        JSON.stringify(latest.games.map((g) => [g.id, g.state])) !==
+        JSON.stringify(data.games.map((g) => [g.id, g.state]));
+      data = latest;
+      if (route === '/profile') {
+        if (changed && !document.activeElement?.matches?.('input,select,textarea,button')) {
+          content.innerHTML = profile(data, demoRequested);
+          updateClocks();
+        } else {
+          const notice = document.getElementById('result-notices');
+          if (notice) notice.innerHTML = resultNotice(data.games);
+          const byId = new Map(data.games.map((g) => [g.id, g]));
+          for (const node of document.querySelectorAll('[data-remaining]')) {
+            const g = byId.get(node.closest('[data-room-card]').dataset.roomCard);
+            if (g) {
+              node.dataset.remaining = g.remaining_seconds;
+              node.dataset.roomState = g.state;
+              node.dataset.snapshot = Date.now();
+            }
+          }
+        }
+      } else if (route === '/history' && document.getElementById('history-body'))
+        renderHistory(document, data.games);
+    } catch {}
+  }
+  function startUpdates() {
+    window.clearTimeout(refreshTimer);
+    const next = async () => {
+      await refreshCabinet();
+      if (!departed) refreshTimer = window.setTimeout(next, 30000);
+    };
+    refreshTimer = window.setTimeout(next, 30000);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && account && ['/profile', '/history'].includes(route)) refreshCabinet();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      const menu = document.querySelector('.account-menu[open]');
+      if (menu) menu.open = false;
+    }
+  });
+
+  async function showTeam(id) {
+    showDialog('Команда комнаты', '<p role="status">Загружаем участников…</p>');
+    dialog.dataset.team = id;
+    const load = async () => {
+      try {
+        const team = await api('/games/' + encodeURIComponent(id) + '/participants');
+        if (!dialog.open || dialog.dataset.team !== id) return;
+        renderTeam(id, team);
+      } catch (error) {
+        if (dialog.open && dialog.dataset.team === id) toast(error.message);
+      }
+      if (!departed && dialog.open && dialog.dataset.team === id) teamTimer = window.setTimeout(load, 10000);
+    };
+    await load();
+  }
+  function renderTeam(id, team) {
+    const self = team.members.find((m) => m.self);
+    dialog.innerHTML = `<div class="dialog-heading"><h2 id="dialog-title">Команда комнаты</h2><button class="dialog-close" type="button" data-action="close" aria-label="Закрыть">×</button></div><ul class="room-members">${team.members.map((m) => `<li><div><strong>${escape(m.username)}${m.self ? ' · вы' : ''}</strong><small>${m.is_owner ? 'Создатель комнаты' : 'Участник'}</small></div><span class="status ${m.ready ? 'ready' : ''}">${m.ready ? 'Готов к началу' : 'Готовность не отмечена'}</span></li>`).join('')}</ul>${team.can_ready && self ? `<label class="check"><input type="checkbox" id="team-ready" ${self.ready ? 'checked' : ''}><span>Я готов к началу расследования</span></label>` : ''}<p class="muted">Здесь показаны участники с аккаунтами. Друзья могут играть без регистрации. Договоритесь о старте и с теми, кто вошёл без аккаунта.</p><div class="actions">${button('Пригласить друзей', 'invite', id, true)}</div>`;
+  }
+  document.addEventListener('change', async (event) => {
+    if (event.target.id !== 'team-ready') return;
+    const id = dialog.dataset.team;
+    event.target.disabled = true;
+    try {
+      const team = await api(
+        '/games/' + encodeURIComponent(id) + '/readiness',
+        { ready: event.target.checked },
+        'PUT',
+      );
+      if (dialog.open && dialog.dataset.team === id) {
+        renderTeam(id, team);
+        document.getElementById('team-ready')?.focus();
+      }
+    } catch (error) {
+      event.target.disabled = false;
+      event.target.checked = !event.target.checked;
+      toast(error.message);
+    }
+  });
+  dialog.addEventListener('close', () => {
+    dialog.dataset.team = '';
+    window.clearTimeout(teamTimer);
+  });
 
   return initialize();
 }

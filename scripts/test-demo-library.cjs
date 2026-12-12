@@ -49,7 +49,7 @@ test('guest sees free demo registration and can switch to login without losing t
 test('logged in player goes straight from the demo CTA to the library',async()=>{
  for(const route of ['/register','/account-login']){
   const b=await playerPage(route,true);await flush();
-  assert.equal(b.window.location.href,'/profile?demo=borrowed-time#my-library');
+  assert.equal(b.window.location.href,'/profile?demo=borrowed-time');
   assert.equal(b.calls.filter(c=>c.url.endsWith('/register')||c.url.endsWith('/login')).length,0);
  }
 });
@@ -60,7 +60,7 @@ test('successful registration and login both land in the demo library without cr
   const submit={disabled:false},message={innerHTML:''};
   const form={dataset:{form:kind},values:{username:'Детектив',email:'qa@example.test',password:'qa-password',confirm_password:'qa-password'},elements:{accept_terms:{checked:true}},querySelector:selector=>selector==='[type=submit]'?submit:message};
   b.document.emit('submit',{target:form,preventDefault(){}});await flush();
-  assert.equal(b.window.location.href,'/profile?demo=borrowed-time#my-library');
+  assert.equal(b.window.location.href,'/profile?demo=borrowed-time');
   assert.equal(b.calls.filter(c=>c.url.includes('/games')).length,0);
  }
 });
@@ -69,13 +69,13 @@ test('profile shows the free demo inside a distinct library with a play action',
  const b=await playerPage('/profile',true);await flush();
  const html=b.element('content').innerHTML;
  assert.match(html,/id="my-library"/);
- assert.match(html,/Моя библиотека/);
- assert.match(html,/Демо «Время взаймы» уже в вашей библиотеке/);
- assert.match(html,/Играть бесплатно/);
+ assert.match(html,/Готово к расследованию/);
+ assert.match(html,/class="panel next-investigation"/);
+ assert.match(html,/Создать комнату/);
  assert.match(html,/90 мин/);
 });
 
-test('catalog discovers an existing room before creation and resumes that same paused run',async()=>{
+test('catalog discovers an existing room before creation and opens the same paused run without resuming its timer',async()=>{
  for(const state of ['pending','running','paused']){
   const game={id:'existing-run',product_id:demo.id,is_owner:true,state,title:demo.title,team_name:'Команда'};
   const profile={account,products:[demo],bundles:[],games:[game],orders:[],stats:{}};
@@ -100,7 +100,7 @@ test('catalog discovers an existing room before creation and resumes that same p
   click('enter',game.id);await flush();
   assert.equal(b.window.location.href,'/game');assert.equal(saved.room.id,42);
   const controls=b.calls.filter(c=>c.url.endsWith('/control'));
-  assert.equal(controls.length,state==='paused'?1:0);
+  assert.equal(controls.length,0);
   if(controls.length)assert.equal(JSON.parse(controls[0].options.body).action,'resume');
   assert.equal(b.calls.filter(c=>c.url==='/api/player/games').length,0);
  }

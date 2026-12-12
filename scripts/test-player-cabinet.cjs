@@ -368,3 +368,36 @@ test('a room closed before start never consumes the first eligible completion or
  const first=await f.begin({product_id:'paid'});assert.equal(first.attempt_number,1);await f.finish(first);await f.store.scoring.saveReview(chief,first.room_id,scoringBody({publish:true,grades:[{question_id:2,grade:4,comment:''}]}));
  const profile=await f.store.profile(f.account.account.id);assert.equal(profile.stats.rating,1600);assert.equal(profile.stats.played,1);assert.equal(profile.games.find(g=>g.id===cancelled.id).ranked,false);assert.ok(!(await f.store.scoring.reviews(chief,{status:'all'})).items.some(r=>r.room_id===cancelled.room_id));
 });
+
+test('invited accounts retain their room without ownership, attempts or rating, and keep result access scoped',async t=>{
+ const f=await fixture(t);const run=await f.begin();
+ const guest=await f.store.register(f.registration('guest@example.test'));
+ const guests=require('../backend/services/playerGuests').createPlayerGuests({query:f.query,cabinet:f.store});
+ const {rows:[link]}=await f.query('SELECT invite_token FROM shared_rooms WHERE room_id=$1',[run.room_id]);
+ const identity=await f.store.shared.join(link.invite_token,guest.account);
+ assert.equal(identity.shared_access.is_owner,false);
+ await Promise.all([guests.remember(guest.account.id,identity),guests.remember(guest.account.id,identity)]);
+ assert.equal(await guests.remember(null,identity),null);
+ const profile=await guests.profile(guest.account.id);
+ assert.equal(profile.games.length,1);assert.equal(profile.games[0].is_owner,false);
+
+ const roster=await guests.participants(guest.account.id,profile.games[0].id);
+ assert.equal(roster.members.length,2);
+ await rejected(guests.setReady(guest.account.id,profile.games[0].id,true),409);
+ await rejected(guests.participants(guest.account.id,run.id),404);
+
+ assert.equal(profile.products.find(p=>p.id==='demo').attempts_used,0);
+ assert.equal(profile.stats.rating,0);
+ await rejected(f.store.control(guest.account.id,profile.games[0].id,'pause'),403);
+ await rejected(guests.result(guest.account.id,run.id),404);
+ await f.store.control(f.account.account.id,run.id,'pause');
+ const ready=await guests.setReady(guest.account.id,profile.games[0].id,true);assert.equal(ready.members.find(m=>m.self).ready,true);
+ await f.store.enter(guest.account.id,profile.games[0].id);
+ assert.equal((await f.roomSync(run.room_id)).state,'paused');
+ await f.store.control(f.account.account.id,run.id,'resume');await f.finish(run);
+ const reviewed=await guests.result(guest.account.id,profile.games[0].id);
+ assert.equal(reviewed.ranked,false);assert.ok(reviewed.scoring);
+ const done=await guests.profile(guest.account.id);
+ assert.equal(done.games[0].state,'finished');
+ assert.equal(done.products.find(p=>p.id==='demo').attempts_used,0);
+});
