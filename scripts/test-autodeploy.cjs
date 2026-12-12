@@ -210,3 +210,18 @@ test('parallel deployments are rejected and a server edit during preflight abort
   assert.equal(f.git(f.root, 'rev-parse', 'HEAD'), f.base);
   assert.match(f.read('frontend/game.js'), /edited meanwhile/);
 });
+
+test('a live deployment lock cannot be stolen by another manager', async (t) => {
+  const f = fixture(t),
+    target = f.release();
+  fs.mkdirSync(f.stateDir);
+  const lock = path.join(f.stateDir, 'lock.json');
+  fs.writeFileSync(lock, JSON.stringify({ pid: process.pid }));
+  const state = JSON.stringify({ status: 'restarting', commit: f.base });
+  fs.writeFileSync(path.join(f.stateDir, 'state.json'), state);
+  await assert.rejects(f.manager().deploy(target), /Another deployment is running/);
+  assert.equal(fs.readFileSync(path.join(f.stateDir, 'state.json'), 'utf8'), state);
+  assert.equal(f.git(f.root, 'rev-parse', 'HEAD'), f.base);
+  fs.unlinkSync(lock);
+  assert.equal((await f.manager().deploy(target)).commit, target);
+});
