@@ -16,7 +16,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v4
@@ -29,7 +29,7 @@ jobs:
           node-version: '22'
 
       - name: Check server stability and public landing assets
-        run: node --test scripts/test-server-stability.cjs scripts/test-landing.cjs scripts/test-demo-library.cjs scripts/test-ai-grading-ui.cjs scripts/test-legacy-login.cjs scripts/test-game-stability.cjs scripts/test-admin-stability.cjs scripts/test-player-session.cjs
+        run: node --test scripts/test-server-stability.cjs scripts/test-landing.cjs scripts/test-demo-library.cjs scripts/test-ai-grading-ui.cjs scripts/test-legacy-login.cjs scripts/test-game-stability.cjs scripts/test-admin-stability.cjs scripts/test-player-session.cjs scripts/test-autodeploy.cjs
 
       - name: Check deploy secret
         run: |
@@ -49,38 +49,39 @@ jobs:
           echo "Calling deploy endpoint..."
           RESP=$(curl -s -w "\n%{http_code}" -X POST "$DEPLOY_URL" \
             -H "X-Deploy-Secret: $DEPLOY_SECRET" \
-            --connect-timeout 15 --max-time 180) || true
+            -H "Content-Type: application/json" --data "$(jq -nc --arg commit "$GITHUB_SHA" '{commit:$commit}')" \
+            --connect-timeout 15 --max-time 300) || true
           BODY=$(echo "$RESP" | head -n -1)
           CODE=$(echo "$RESP" | tail -n 1)
           echo "Response code: $CODE"
           echo "Response body: $BODY"
-          if [ "$CODE" = "200" ]; then
-            echo "Deploy OK"
+          if [ "$CODE" = "200" ] && echo "$BODY" | jq -e --arg sha "$GITHUB_SHA" '.ok == true and .commit == $sha' > /dev/null; then
+            echo "Release accepted. Waiting for the running process to confirm commit $GITHUB_SHA."
           else
             if [ "$CODE" = "000" ]; then
               echo "::error::Connection to Timeweb failed. Check PM2, Nginx and HTTPS on 179.236.41.171."
             else
-              echo "::error::Deploy failed (code $CODE). Check TIMEWEB_DEPLOY_SECRET matches DEPLOY_SECRET on Timeweb."
+              echo "::error::Deploy failed (HTTP $CODE). See the deployment stage and error in the response above."
             fi
             exit 1
           fi
 
-      - name: Verify address book migration after restart
+      - name: Verify running commit and address book after restart
         env:
           DEPLOY_SECRET: ${{ secrets.TIMEWEB_DEPLOY_SECRET }}
           DEPLOY_URL: https://179.236.41.171/api/deploy
         run: |
-          for ATTEMPT in 1 2 3 4 5 6; do
+          for ATTEMPT in 1 2 3 4 5 6 7 8 9 10 11 12; do
             sleep 10
             RESP=$(curl -s -w "\n%{http_code}" -X POST "$DEPLOY_URL" \
               -H "X-Deploy-Secret: $DEPLOY_SECRET" -H "Content-Type: application/json" \
-              --data '{"verifyOnly":true}' --connect-timeout 10 --max-time 20) || true
+              --data "$(jq -nc --arg commit "$GITHUB_SHA" '{verifyOnly:true,commit:$commit}')" --connect-timeout 10 --max-time 20) || true
             BODY=$(echo "$RESP" | head -n -1)
             CODE=$(echo "$RESP" | tail -n 1)
             echo "Verification $ATTEMPT: HTTP $CODE $BODY"
-            if [ "$CODE" = "200" ] && echo "$BODY" | jq -e '.ok == true and .address_book.ready == true' > /dev/null; then
+            if [ "$CODE" = "200" ] && echo "$BODY" | jq -e --arg sha "$GITHUB_SHA" '.ok == true and .address_book.ready == true and .runningCommit == $sha' > /dev/null; then
               exit 0
             fi
           done
-          echo "::error::Address book migration was not confirmed after restart."
+          echo "::error::The requested running commit and address book readiness were not confirmed after restart."
           exit 1

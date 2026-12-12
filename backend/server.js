@@ -5,7 +5,6 @@ const cors = require('cors');
 const bodyParser = require('body-parser');
 const path = require('path');
 const crypto = require('crypto');
-const { exec } = require('child_process');
 const database = require('./config/database');
 
 // --- Глобальная обработка ошибок (чтобы процесс не падал молча) ---
@@ -47,31 +46,7 @@ app.use(cors());
 // Вебхук автодеплоя — до bodyParser, чтобы для GitHub иметь raw body
 const DEPLOY_SECRET = process.env.DEPLOY_SECRET;
 const projectRoot = path.join(__dirname, '..');
-function runDeploy(res) {
-  exec(`cd "${projectRoot}" && git pull origin main`, (err, stdout, stderr) => {
-    if (err) {
-      console.error('[Deploy]', err, stderr);
-      return res.status(500).json({ ok: false, error: stderr || err.message, log: stdout });
-    }
-    console.log('[Deploy] git pull OK', stdout);
-    // Устанавливаем зависимости (в т.ч. новые, например xlsx)
-    const backendDir = path.join(projectRoot, 'backend');
-    exec(`cd "${backendDir}" && npm ci --omit=dev --include=optional`, (errInstall, outInstall, errOutInstall) => {
-      if (errInstall) {
-        console.error('[Deploy] npm install error', errInstall, errOutInstall);
-        return res.status(500).json({ ok: false, error: 'Dependency installation failed; application was not restarted', log: errOutInstall || outInstall });
-      }
-      console.log('[Deploy] npm install OK', outInstall);
-      res.json({ ok: true, log: stdout });
-      setTimeout(() => {
-        exec(`pm2 restart detectivka`, (e, out, errOut) => {
-          if (e) console.error('[Deploy] pm2 restart error', e, errOut);
-          else console.log('[Deploy] pm2 restart OK', out);
-        });
-      }, 2000);
-    });
-  });
-}
+const deployer = require('./services/autoDeploy').createDeployer({ root: projectRoot });
 app.post('/api/deploy', express.raw({ type: 'application/json' }), (req, res) => {
   if (!DEPLOY_SECRET) {
     return res.status(501).json({ ok: false, error: 'Deploy not configured' });
@@ -82,10 +57,24 @@ app.post('/api/deploy', express.raw({ type: 'application/json' }), (req, res) =>
     catch (_) { return res.status(400).json({ error: 'Invalid deployment request' }); }
     if (body.verifyOnly === true) {
       return require('./services/addressBookRevision').getAddressBookStatus()
-        .then(status => res.status(status.ready ? 200 : 503).json({ ok: status.ready, address_book: status }))
+        .then(status => {
+          const result = deployer.verification(body.commit, status);
+          return res.status(result.ok ? 200 : 503).json(result);
+        })
         .catch(error => { console.error('[Deploy] verification:', error); res.status(503).json({ ok: false, error: 'Deployment verification failed' }); });
     }
-    return runDeploy(res);
+    if (body.ref && body.ref !== 'refs/heads/main') return res.json({ ok: true, status: 'ignored' });
+    return deployer.deploy(body.commit || body.after)
+      .then(result => {
+        if (result.status === 'restarting') {
+          res.once('finish', () => setTimeout(() => deployer.restart(), 1000));
+        }
+        res.json(result);
+      })
+      .catch(error => {
+        console.error('[Deploy]', error.stage, error.message);
+        res.status(error.status || 500).json({ ok: false, stage: error.stage, error: error.message, backup: error.backup });
+      });
   };
   const sig = req.headers['x-hub-signature-256'];
   if (sig && req.body && Buffer.isBuffer(req.body)) {
