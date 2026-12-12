@@ -122,6 +122,8 @@ app.use((req, res, next) => {
 });
 
 // Redirect old HTML page URLs to their readable routes before static files are served.
+app.use(require('./middleware/legacyLogin'));
+
 const pageUrls = {
   '/index.html': '/',
   '/landing.html': '/',
@@ -131,11 +133,6 @@ const pageUrls = {
   '/corporate/': '/corporate',
   '/korporativ': '/corporate',
   '/korporativ/': '/corporate',
-  '/enter.html': '/login',
-  '/enter': '/login',
-  '/enter/': '/login',
-  '/login.html': '/login',
-  '/login/': '/login',
   '/game-login.html': '/game-login',
   '/admin-login.html': '/admin-login',
   '/game.html': '/game',
@@ -202,10 +199,6 @@ for (const route of ['/register','/account-login','/forgot-password','/reset-pas
 // Serve frontend
 app.get('/corporate', (req, res) => {
   res.sendFile(path.join(__dirname, '../frontend/corporate.html'));
-});
-
-app.get('/login', (req, res) => {
-  res.sendFile(path.join(__dirname, '../frontend/enter.html'));
 });
 
 app.get('/admin-login', (req, res) => {

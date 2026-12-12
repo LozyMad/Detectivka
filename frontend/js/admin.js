@@ -77,7 +77,7 @@ function checkAdminAuth() {
     const user = JSON.parse(localStorage.getItem('user') || '{}');
     
     if (!token || !user.id || !user.is_admin) {
-        window.location.href = '/login';
+        window.location.href = '/admin-login';
         return false;
     }
     
@@ -2183,7 +2183,7 @@ function logout() {
     window.gameNetwork.cancelReads();
     localStorage.removeItem('token');
     localStorage.removeItem('user');
-    window.location.href = '/login';
+    window.location.href = '/admin-login';
 }
 
 // ===== Answers Functions =====

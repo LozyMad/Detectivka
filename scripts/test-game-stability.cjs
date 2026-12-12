@@ -494,3 +494,33 @@ test('an authentication rejection during history loading cannot leave a seemingl
   assert.equal(b.run("gameStorage.getItem('token')"), null);
   assert.equal(b.run('backgroundAllowed()'), false);
 });
+
+test('leaving a room sends a signed-in player to the cabinet and preserves the account session',async()=>{
+ const b=game(call=>call.url==='/api/player/session'?json({account:{id:'account'}}):healthy(call));
+ await b.run('logout()');
+ assert.equal(b.window.location.href,'/profile');
+ assert.equal(b.window.gameSession.storage.getItem('token'),null);
+ const call=b.calls.find(c=>c.url==='/api/player/session');
+ assert.equal(call.options.credentials,'same-origin');
+ assert.equal(call.options.headers?.Authorization,undefined);
+ assert.equal(b.calls.some(c=>c.url.endsWith('/logout')),false);
+});
+test('leaving a room sends anonymous and offline guests to the home page',async()=>{
+ for(const mode of ['anonymous','offline','invalid']){
+  const b=game(call=>call.url!=='/api/player/session'?healthy(call):mode==='anonymous'?new Response('{}',{status:401}):mode==='invalid'?new Response('invalid'):Promise.reject(new Error('offline')));
+  await b.run('logout()');assert.equal(b.window.location.href,'/',mode);
+  assert.equal(b.window.gameSession.storage.getItem('token'),null);
+ }
+});
+test('the account check on room exit has a bounded timeout',async()=>{
+ const b=game(call=>call.url==='/api/player/session'?hanging(call):healthy(call));
+ const exiting=b.run('logout()');await b.clock.advance(3000);await exiting;
+ assert.equal(b.window.location.href,'/');
+ assert.equal(b.clock.jobs.size,0);
+});
+test('leaving a test room returns to the organizer without checking the player account',async()=>{
+ const b=game(healthy);b.window.gameSession.isTest=true;
+ await b.run('logout()');
+ assert.equal(b.window.location.href,'/admin');
+ assert.equal(b.calls.some(c=>c.url==='/api/player/session'),false);
+});

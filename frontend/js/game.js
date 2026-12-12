@@ -1186,15 +1186,31 @@ function openQuestionsFromDeadlineNotice() {
 }
 
 
-function logout() {
+async function logout() {
+    const isTest = window.gameSession.isTest;
     backgroundReady = false;
     updateBackgroundState();
     window.gameNetwork.cancelReads();
     window.gameSession.clear();
-    if (window.gameSession.isTest) {
+    if (isTest) {
         window.location.href = '/admin';
-    } else {
-        window.location.href = '/login';
+        return;
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+        const response = await fetch('/api/player/session', {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            referrerPolicy: 'no-referrer',
+            signal: controller.signal
+        });
+        const session = response.ok ? await response.json() : null;
+        window.location.href = session?.account?.id ? '/profile' : '/';
+    } catch {
+        window.location.href = '/';
+    } finally {
+        clearTimeout(timeout);
     }
 }
 

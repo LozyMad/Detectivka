@@ -164,7 +164,7 @@ test('admin polling stops outside the rooms tab, while hidden, offline and durin
   assert.equal(b.calls.length, count + 2);
   b.run('logout();');
   await flush();
-  assert.equal(b.window.location.href, '/login');
+  assert.equal(b.window.location.href, '/admin-login');
   assert.equal(b.clock.jobs.size, 0);
 });
 
@@ -211,7 +211,7 @@ test('unauthenticated admin initialization redirects before loading APIs or star
   b.values.delete('token');
   b.document.emit('DOMContentLoaded');
   await flush();
-  assert.equal(b.window.location.href, '/login');
+  assert.equal(b.window.location.href, '/admin-login');
   assert.equal(b.calls.length, 0);
   assert.equal(b.clock.jobs.size, 0);
 });
