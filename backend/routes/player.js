@@ -1,5 +1,5 @@
 const express = require('express');
-const {cabinet,localMode,SESSION_MS} = require('../services/playerRuntime');
+const {cabinet,localMode,SESSION_MS,demoFunnel} = require('../services/playerRuntime');
 const {authenticateToken,adminRequired} = require('../middleware/auth');
 const router = express.Router();
 const COOKIE = 'detectum_account';
@@ -30,9 +30,31 @@ const localOnly = (req,res,next)=>{if(!localMode||!['localhost','127.0.0.1','::1
 const auth = (req,res,next)=>cabinet.authenticate(token(req)).then(account=>{req.player=account;next();}).catch(next);
 const authResult = async(res,result)=>{setSession(res,result.token);res.json({account:result.account});};
 router.use('/admin/manage',require('./playerAdmin'));
+const allowMetrics = req => req.headers.dnt !== '1' && req.headers['sec-gpc'] !== '1';
+function backgroundMetric(promise) {
+  promise.catch(() => console.warn('[Demo] Could not record milestone'));
+}
+router.post('/demo-events', throttle, wrap(async (req, res) => {
+  if (!allowMetrics(req)) return res.sendStatus(204);
+  if (req.body?.event === 'demo_return') {
+    const account = await cabinet.authenticate(token(req));
+    await demoFunnel.identify(req.body.visit, account.id, 'return');
+  } else if (!await demoFunnel.record(req.body || {})) {
+    return res.status(400).json({error: 'Некорректное событие'});
+  }
+  res.sendStatus(204);
+}));
 router.get('/catalog',wrap(async(req,res)=>{let account;try{account=await cabinet.authenticate(token(req));}catch(error){if(error.status!==401)throw error;}res.json({products:await cabinet.catalog(account?.id),bundles:await cabinet.bundles(),local_mode:localMode});}));
-router.post('/register',throttle,wrap(async(req,res)=>{const result=await cabinet.register(req.body||{});res.status(201);await authResult(res,result);}));
-router.post('/login',throttle,wrap(async(req,res)=>authResult(res,await cabinet.login(req.body||{}))));
+for (const kind of ['register', 'login']) {
+  router.post('/' + kind, throttle, wrap(async (req, res) => {
+    const result = await cabinet[kind](req.body || {});
+    if (allowMetrics(req) && req.body?.visit) {
+      backgroundMetric(demoFunnel.identify(req.body.visit, result.account.id, kind));
+    }
+    if (kind === 'register') res.status(201);
+    await authResult(res, result);
+  }));
+}
 router.post('/logout',wrap(async(req,res)=>{await cabinet.logout(token(req));clearSession(res);res.json({ok:true});}));
 router.post('/forgot-password',throttle,localOnly,wrap(async(req,res)=>res.json(await cabinet.requestReset(req.body||{}))));
 router.post('/reset-password',throttle,wrap(async(req,res)=>{const result=await cabinet.resetPassword(req.body||{});clearSession(res);res.json(result);}));
@@ -40,7 +62,11 @@ router.get('/admin/reviews',authenticateToken,adminRequired,wrap(async(req,res)=
 router.post('/admin/reviews/:id',authenticateToken,adminRequired,(req,res)=>res.status(400).json({error:'Обновите страницу проверки: теперь нужно оценить каждый ответ от 0 до 5 и опубликовать гонорар.'}));
 router.post('/invite/join',throttle,wrap(async(req,res)=>{
   let account=null;try{account=await cabinet.authenticate(token(req));}catch(error){if(error.status!==401)throw error;}
-  res.json(await cabinet.shared.join(req.body?.invite_token,account));
+  const identity = await cabinet.shared.join(req.body?.invite_token,account);
+  if (allowMetrics(req) && !req.body?.disable_metrics && !identity.shared_access.is_owner) {
+    backgroundMetric(demoFunnel.guestJoined(identity.room.id));
+  }
+  res.json(identity);
 }));
 router.use(auth);
 router.get('/session',wrap(async(req,res)=>res.json({account:req.player,local_mode:localMode})));

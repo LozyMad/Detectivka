@@ -1,0 +1,48 @@
+// Forked only by test-landing-browser. No dotenv, project DB, payment provider or external services.
+const path = require('node:path');
+const crypto = require('node:crypto');
+const express = require('../../backend/node_modules/express');
+if (!process.send || process.env.NODE_ENV !== 'test' || !process.env.SQLITE_DB_PATH) {
+  throw new Error('Use scripts/test-landing-browser.cjs');
+}
+
+process.env.JWT_SECRET = crypto.randomBytes(32).toString('hex');
+process.env.DB_TYPE = 'sqlite';
+process.env.PLAYER_LOCAL_MODE = '0';
+
+const database = require('../../backend/config/database');
+const { cabinet, demoFunnel } = require('../../backend/services/playerRuntime');
+const { generateToken } = require('../../backend/middleware/auth');
+const frontend = path.resolve(__dirname, '../../frontend');
+
+async function serve() {
+  await database.init();
+  await cabinet.init();
+  await demoFunnel.init();
+  await database.query("INSERT INTO users (username,password,is_admin,admin_level) VALUES ('staff','disabled',TRUE,'admin')");
+  const { rows: [staff] } = await database.query("SELECT id FROM users WHERE username='staff'");
+  await database.query("INSERT INTO scenarios (id,name,created_by) VALUES (9,'Время взаймы',1)");
+  await database.query("INSERT INTO questions (scenario_id,question_text) VALUES (9,'Вопрос для проверки')");
+  await require('../../backend/services/playerCatalogSeed').seedCatalog();
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/player', require('../../backend/routes/player'));
+  app.use(express.static(frontend));
+  app.get(['/register', '/profile', '/account-login', '/catalog', '/room', '/forgot-password'], (_, res) =>
+    res.sendFile(path.join(frontend, 'player.html')));
+  // Test ends at the game boundary. Never touch uploaded scenarios, the board or the working game.
+  app.get('/game', (_, res) => res.send('<title>Комната открыта</title>'));
+  const server = app.listen(0, '127.0.0.1', () => {
+    process.send({
+      url: 'http://127.0.0.1:' + server.address().port,
+      admin: generateToken({ id: 1 }), staff: generateToken(staff),
+    });
+  });
+  process.once('disconnect', () => server.close(() => process.exit(0)));
+}
+serve().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+  process.disconnect();
+});

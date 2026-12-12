@@ -6,7 +6,9 @@
   "scripts": {
     "start": "node backend/server.js",
     "dev": "nodemon backend/server.js",
-    "build": "echo 'Build completed'",
+    "build": "node --test scripts/test-landing.cjs",
+    "test:landing": "node --test scripts/test-landing.cjs scripts/test-demo-funnel.cjs scripts/test-demo-library.cjs",
+    "test:landing:browser": "node --test scripts/test-landing-browser.cjs",
     "commit": "node scripts/auto-commit.js",
     "commit:all": "git add . && git commit -m 'Auto-commit: $(date)' && git push",
     "lint": "eslint . --ext .js",

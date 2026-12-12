@@ -28,8 +28,8 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Test server stability
-        run: node --test scripts/test-server-stability.cjs
+      - name: Check server stability and public landing assets
+        run: node --test scripts/test-server-stability.cjs scripts/test-landing.cjs
 
       - name: Check deploy secret
         run: |

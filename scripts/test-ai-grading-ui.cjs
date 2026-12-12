@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {browser, flush} = require('./test-helpers/browser-runtime.cjs');
+const {browser, flush, loadPlayer} = require('./test-helpers/browser-runtime.cjs');
 
 async function page(initial) {
   let result = initial;
@@ -12,7 +12,7 @@ async function page(initial) {
   });
   b.window.location.pathname = '/catalog'; b.sandbox.location = b.window.location;
   b.element('player-dialog').showModal = function () {this.open = true;};
-  b.load('frontend/js/player-results.js');b.load('frontend/js/player.js'); await flush();
+  b.load('frontend/js/player-results.js');await loadPlayer(b); await flush();
   const click = async () => {
     const button = {dataset:{action:'result',id:'run'},disabled:false};
     b.document.emit('click',{target:{closest:selector=>selector==='[data-action]'?button:null}});
@@ -61,7 +61,7 @@ test('closing an account dialog does not stop automatic grading updates on the d
  });
  b.window.location.pathname='/room-result';b.sandbox.location=b.window.location;
  b.sandbox.sessionStorage.setItem('detectum-room-result',JSON.stringify({token:'fixture-result-token'}));
- b.load('frontend/js/player-results.js');b.load('frontend/js/player.js');await flush();
+ b.load('frontend/js/player-results.js');await loadPlayer(b);await flush();
  b.element('player-dialog').emit('close');await b.clock.advance(2000);
  assert.equal(requests,2);assert.match(b.element('room-result-content').innerHTML,/1\s*280/);
 });

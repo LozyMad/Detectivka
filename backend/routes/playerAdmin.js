@@ -1,10 +1,15 @@
 const express=require('express');
-const {cabinet}=require('../services/playerRuntime');
-const {authenticateToken,adminRequired}=require('../middleware/auth');
+const {cabinet,demoFunnel}=require('../services/playerRuntime');
+const {authenticateToken,adminRequired,superAdminRequired}=require('../middleware/auth');
 const router=express.Router();
 router.use(authenticateToken,adminRequired);
 router.use((req,res,next)=>{res.set('Cache-Control','no-store');next();});
 const wrap=handler=>(req,res,next)=>Promise.resolve().then(()=>handler(req,res)).catch(next);
+router.get('/demo-funnel', superAdminRequired, wrap(async (req, res) => {
+  const days = Number(req.query.days || 30);
+  if (![7, 14, 30].includes(days)) return res.status(400).json({error: 'Укажите период в 7, 14 или 30 дней'});
+  res.json(await demoFunnel.report(days));
+}));
 router.get('/players',wrap(async(req,res)=>res.json(await cabinet.admin.players(req.user,req.query))));
 router.get('/players/:id',wrap(async(req,res)=>res.json(await cabinet.admin.player(req.user,req.params.id))));
 router.post('/players/:id/grants',wrap(async(req,res)=>res.json(await cabinet.admin.grant(req.user,req.params.id,req.body))));

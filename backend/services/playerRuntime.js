@@ -4,4 +4,5 @@ const {syncRoomTimer,remainingSeconds} = require('./roomTimer');
 const localMode = process.env.PLAYER_LOCAL_MODE === '1' && process.env.NODE_ENV !== 'production';
 const cabinet = createPlayerCabinet({...database,localMode,roomSync:syncRoomTimer,remainingSeconds,findTeams:require('../models/roomUser').findByCredentials});
 require('./roomTimer').setHouseSynchronizer(cabinet.houses.syncRoom);
-module.exports = {cabinet,localMode,SESSION_MS};
+const demoFunnel = require('./demoFunnel').createDemoFunnel(database);
+module.exports = {cabinet,localMode,SESSION_MS,demoFunnel};

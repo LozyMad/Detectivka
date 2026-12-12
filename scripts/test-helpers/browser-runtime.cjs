@@ -117,4 +117,11 @@ function hanging(call) {
   });
 }
 
-module.exports = { browser, deferred, hanging, flush, Clock };
+async function loadPlayer(b) {
+  const { startPlayer } = await import('../../frontend/js/player/application.mjs');
+  const { document, navigator, fetch, sessionStorage, setTimeout, clearTimeout, FormData } = b.sandbox;
+  Object.assign(b.window, { document, navigator, fetch, sessionStorage, setTimeout, clearTimeout, FormData });
+  await startPlayer(b.window);
+}
+
+module.exports = { browser, deferred, hanging, flush, Clock, loadPlayer };

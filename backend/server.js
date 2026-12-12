@@ -116,7 +116,7 @@ app.use((req, res, next) => {
   const start = Date.now();
   res.on('finish', () => {
     const ms = Date.now() - start;
-    console.log(`${new Date().toISOString()} ${req.method} ${req.originalUrl} ${res.statusCode} ${ms}ms`);
+    console.log(`${new Date().toISOString()} ${req.method} ${req.originalUrl.split('?')[0]} ${res.statusCode} ${ms}ms`);
   });
   next();
 });
@@ -163,9 +163,12 @@ app.use(express.static(path.join(__dirname, '../frontend'), {
     if (/\.(?:webp|png|jpe?g|svg|gif|ico)$/i.test(filePath)) {
       res.setHeader('Cache-Control', 'public, max-age=86400');
     }
+    if (filePath.endsWith('.woff2')) {
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+    }
     if (filePath.endsWith('.css')) {
       res.setHeader('Content-Type', 'text/css');
-    } else if (filePath.endsWith('.js')) {
+    } else if (filePath.endsWith('.js') || filePath.endsWith('.mjs')) {
       res.setHeader('Content-Type', 'application/javascript');
     }
   }
@@ -236,6 +239,13 @@ app.use((err, req, res, next) => {
 database.init().then(async () => {
   await require('./services/addressBookRevision').updateAddressBook();
   await require('./services/playerRuntime').cabinet.init();
+  const { demoFunnel } = require('./services/playerRuntime');
+  try {
+    await demoFunnel.init();
+    setInterval(() => demoFunnel.prune().catch(() => console.warn('[Demo] Cleanup failed')), 86400000).unref();
+  } catch (error) {
+    console.warn('[Demo] Analytics initialization failed', error.message);
+  }
   await require('./services/playerCatalogSeed').seedCatalog();
   require('./services/playerRuntime').cabinet.scoring.aiReviews.start();
   require('./services/playerRuntime').cabinet.scoring.individualReviews.start();

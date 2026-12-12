@@ -1,0 +1,39 @@
+#demo-funnel {
+  margin-bottom: 20px;
+  padding: 14px 18px;
+  color: inherit;
+  border: 1px solid var(--pa-border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+#demo-funnel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#demo-funnel .funnel-controls {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-block: 16px;
+}
+#demo-funnel select {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--pa-border);
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+#demo-funnel option { color: #24211d; background: #fff; }
+#demo-funnel p { font-size: 14px; margin-block: 12px; }
+#demo-funnel .funnel-scroll { overflow: auto; max-height: 340px; margin-block: 12px 20px; }
+#demo-funnel table { width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+#demo-funnel th, #demo-funnel td {
+  border-bottom: 1px solid var(--pa-border);
+  padding: 9px 10px;
+  text-align: right;
+  white-space: nowrap;
+}
+#demo-funnel :is(th,td):first-child { text-align: left; min-width: 120px; white-space: normal; }
+#demo-funnel caption { caption-side: top; font-weight: 600; color: inherit; }

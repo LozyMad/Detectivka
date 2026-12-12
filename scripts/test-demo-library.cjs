@@ -2,7 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {browser,flush}=require('./test-helpers/browser-runtime.cjs');
+const {browser,flush,loadPlayer}=require('./test-helpers/browser-runtime.cjs');
 const account={id:'qa-player',username:'Детектив'};
 const demo={id:'borrowed-time',title:'Время взаймы',description:'Демо-дело',cover:'/assets/landing/borrowed-time-case-cover-v1.webp',price:0,duration_seconds:5400,difficulty:2,max_attempts:3,attempts_left:3,owned:true};
 
@@ -22,7 +22,7 @@ test('production publishes only the approved existing demo and keeps its actual 
  assert.match(item.sql,/ON CONFLICT\(id\) DO NOTHING/);
 });
 
-function playerPage(route,loggedIn=false){
+async function playerPage(route,loggedIn=false){
  const profile={account,products:[demo],bundles:[],games:[],orders:[],local_mode:false,stats:{rank:0,total_players:1,played:0,purchased:0,rating:0}};
  const b=browser(call=>{
   if(call.url.endsWith('/session'))return new Response(JSON.stringify(loggedIn?{account}:{error:'Войдите'}),{status:loggedIn?200:401});
@@ -33,12 +33,12 @@ function playerPage(route,loggedIn=false){
  Object.assign(b.window.location,{pathname:route,search:'?demo=borrowed-time',hash:'',replace(value){this.href=value;}});
  b.sandbox.location=b.window.location;
  b.sandbox.FormData=class{constructor(form){return new Map(Object.entries(form.values));}};
- b.load('frontend/js/player.js');
+ await loadPlayer(b);
  return b;
 }
 
 test('guest sees free demo registration and can switch to login without losing the chosen case',async()=>{
- const b=playerPage('/register');await flush();
+ const b=await playerPage('/register');await flush();
  const html=b.element('content').innerHTML;
  assert.match(html,/Играть в «Время взаймы» бесплатно/);
  assert.match(html,/После регистрации.*в вашей библиотеке бесплатно/);
@@ -48,7 +48,7 @@ test('guest sees free demo registration and can switch to login without losing t
 
 test('logged in player goes straight from the demo CTA to the library',async()=>{
  for(const route of ['/register','/account-login']){
-  const b=playerPage(route,true);await flush();
+  const b=await playerPage(route,true);await flush();
   assert.equal(b.window.location.href,'/profile?demo=borrowed-time#my-library');
   assert.equal(b.calls.filter(c=>c.url.endsWith('/register')||c.url.endsWith('/login')).length,0);
  }
@@ -56,7 +56,7 @@ test('logged in player goes straight from the demo CTA to the library',async()=>
 
 test('successful registration and login both land in the demo library without creating a game',async()=>{
  for(const kind of ['register','login']){
-  const b=playerPage(kind==='register'?'/register':'/account-login');await flush();
+  const b=await playerPage(kind==='register'?'/register':'/account-login');await flush();
   const submit={disabled:false},message={innerHTML:''};
   const form={dataset:{form:kind},values:{username:'Детектив',email:'qa@example.test',password:'qa-password',confirm_password:'qa-password'},elements:{accept_terms:{checked:true}},querySelector:selector=>selector==='[type=submit]'?submit:message};
   b.document.emit('submit',{target:form,preventDefault(){}});await flush();
@@ -66,7 +66,7 @@ test('successful registration and login both land in the demo library without cr
 });
 
 test('profile shows the free demo inside a distinct library with a play action',async()=>{
- const b=playerPage('/profile',true);await flush();
+ const b=await playerPage('/profile',true);await flush();
  const html=b.element('content').innerHTML;
  assert.match(html,/id="my-library"/);
  assert.match(html,/Моя библиотека/);
@@ -90,7 +90,7 @@ test('catalog discovers an existing room before creation and resumes that same p
   Object.assign(b.window.location,{pathname:'/catalog',search:'',hash:''});b.sandbox.location=b.window.location;
   const dialog=b.element('player-dialog');dialog.showModal=()=>{dialog.open=true;};
   let saved;b.window.gameSession={saveLogin:result=>{saved=result;}};
-  b.load('frontend/js/player.js');await flush();
+  await loadPlayer(b);await flush();
   const click=(action,id)=>b.document.emit('click',{target:{closest:selector=>selector==='[data-action]'?{dataset:{action,id}}:null}});
   click('new-game',demo.id);await flush();
   assert.match(dialog.innerHTML,/Ваша комната/);

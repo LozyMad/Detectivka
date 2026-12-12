@@ -10,6 +10,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="css/style.css?v=7" rel="stylesheet">
     <link href="css/admin-players.css?v=1" rel="stylesheet">
+    <link href="css/admin-demo-funnel.css" rel="stylesheet">
     <link href="css/houses.css?v=archive1" rel="stylesheet">
     <link href="css/player-scoring.css?v=1" rel="stylesheet">
     <style>
@@ -575,6 +576,21 @@
 </section>
 
                 <section id="playerManagement-tab" class="tab-content player-admin" style="display:none" data-no-persist aria-labelledby="playerManagementTitle">
+ <details id="demo-funnel" data-ws-super hidden>
+   <summary>От лендинга до старта демо</summary>
+   <div class="funnel-controls">
+     <label>Первый визит за
+       <select aria-label="Период первого визита">
+         <option value="7">7 дней</option>
+         <option value="14">14 дней</option>
+         <option value="30" selected>30 дней</option>
+       </select>
+     </label>
+     <button type="button" class="btn btn-sm btn-outline-primary">Обновить отчёт</button>
+   </div>
+   <p role="status" aria-live="polite"></p>
+   <div class="funnel-report"></div>
+ </details>
  <div id="paWorkspace" data-no-persist>
  <div class="pa-heading"><div><h3 id="playerManagementTitle">Игроки</h3></div><button type="button" class="btn btn-outline-primary" id="paRefresh">Обновить</button></div>
  <div class="pa-filters"><label>Поиск<input id="paSearch" class="form-control" type="search" maxlength="160" placeholder="Имя или email игрока" autocomplete="off"></label></div>
@@ -1757,6 +1773,7 @@
     </div>
     <script src="js/admin.js?v=workspace2"></script>
     <script src="js/admin-players.js?v=workspace2"></script>
+    <script src="js/admin-demo-funnel.js"></script>
     <script src="js/admin-houses.js?v=workspace2"></script>
     <script src="js/admin-enquiries.js?v=2"></script>
     <script src="js/backup.js?v=workspace2"></script>

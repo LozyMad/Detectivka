@@ -113,6 +113,9 @@ test('briefing and regular address applications coexist without changing visit r
   assert.equal(available.briefing.file_count, 1);
   assert.equal(available.addresses[0].applications[0].number, 1);
   assert.equal((await request('/game/scenarios/12/addresses/50/1', fixture.playerToken)).status, 200);
+  assert.deepEqual(fixture.applicationRequests, [
+    { roomId: 14, scenario_id: 12, address_id: 50, application_number: 1, address_label: 'Ц 31' }
+  ]);
 });
 
 test('board thumbnails use the fixed 960px quality-85 profile while reader and source downloads keep their own quality', async t => {
