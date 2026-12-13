@@ -3300,3 +3300,6 @@ dialog::backdrop {
     transition: none !important;
   }
 }
+
+/* Optional analytics consent */
+.metrics-notice[hidden],.metrics-settings[hidden]{display:none!important}.metrics-notice{box-sizing:border-box;position:fixed;inset:auto 12px 12px auto;width:min(410px,calc(100% - 24px));z-index:5;padding:16px;background:#1f1b18;color:#fff4e8;border:1px solid #8a6852;border-radius:12px;box-shadow:0 6px 26px #0006;font:14px/1.45 system-ui,sans-serif}.metrics-notice p{margin:0 0 10px}.metrics-notice a{color:inherit;text-decoration:underline}.metrics-actions{display:flex;gap:8px;flex-wrap:wrap}.metrics-actions button{font:inherit;padding:6px 10px;border:1px solid #d5ab8e;border-radius:6px;color:inherit;background:transparent;cursor:pointer}.metrics-actions button:hover,.metrics-actions button:focus-visible{background:#533625}.metrics-settings{background:none;border:0;text-decoration:underline;color:inherit;padding:0;cursor:pointer;font:inherit}
