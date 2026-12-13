@@ -33,6 +33,8 @@
     <link rel="stylesheet" href="/css/home.css" />
     <script src="/js/demo-attribution.js" defer></script>
     <script src="/js/home.js" defer></script>
+    <link rel="stylesheet" href="/css/landing-metrica.css?v=1" />
+    <script src="/js/landing-metrica.js?v=1" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Перейти к содержимому</a>
@@ -700,6 +702,7 @@
       <div>
         <a href="/corporate">Для компаний</a>
         <a href="/player-privacy.html">Конфиденциальность</a>
+        <button type="button" class="metrics-settings" data-landing-metrics-settings hidden>Настройки аналитики</button>
         <a href="/player-terms.html">Условия использования</a>
       </div>
       <span>16+</span>
@@ -826,5 +829,12 @@
         <img id="image-preview-content" alt="" />
       </div>
     </dialog>
+    <section class="metrics-notice" id="landing-metrics-notice" aria-label="Настройки аналитики" hidden>
+      <p>Разрешить аналитику лендинга? Яндекс Метрика использует cookies и может записывать действия на этой странице. Отказ не влияет на игру. <a href="/player-privacy.html#landing-analytics">Подробнее</a></p>
+      <div class="metrics-actions">
+        <button type="button" data-metrics-yes>Разрешить</button>
+        <button type="button" data-metrics-no>Не сейчас</button>
+      </div>
+    </section>
   </body>
 </html>
