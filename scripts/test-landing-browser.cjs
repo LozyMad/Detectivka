@@ -91,6 +91,27 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
         assert.ok(await inView(page, '[data-demo=sticky]'));
       }
       await page.goto('/#demo');
+      const poster = await page.locator('#demo').evaluate(paper => {
+        const image = paper.previousElementSibling;
+        const card = paper.parentElement.getBoundingClientRect();
+        const art = image.getBoundingClientRect();
+        return {
+          topGap: art.top - card.top,
+          bottomGap: card.bottom - art.bottom,
+          joinGap: paper.getBoundingClientRect().top - art.bottom,
+          height: art.height, width: art.width,
+          fit: getComputedStyle(image).objectFit,
+        };
+      });
+      assert.ok(Math.abs(poster.topGap) < 1, 'Demo poster meets the top of the card');
+      if (width > 720) {
+        assert.ok(Math.abs(poster.bottomGap) < 1 && poster.fit === 'cover', 'Demo poster fills the desktop card');
+        assert.ok(poster.width / poster.height >= 0.54, 'Cover text is not clipped horizontally');
+      } else {
+        assert.ok(Math.abs(poster.joinGap) < 1, 'Demo poster meets the caption on mobile');
+        assert.ok(Math.abs(poster.height - 1.5 * poster.width) < 1, 'Mobile cover keeps its original ratio');
+      }
+
       await page.waitForSelector('.mobile-cta', {state:'hidden'});
       assert.ok(await inView(page, '[data-demo=card]'), 'Card CTA must be visible after #demo');
       await page.click('[data-case=window-case]');
