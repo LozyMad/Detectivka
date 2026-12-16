@@ -14,12 +14,46 @@
         {title:'Обязательно отправьте ответы', pane:'questions', target:'submitAllAnswersBtn', fallbackTarget:'questions-tab', watchTarget:'questionsList', text:'Черновик и отправка — разные действия. До конца времени нажмите «Отправить все ответы». Без отправленных ответов команда получит ноль очков. После отправки создатель может завершить дело досрочно; ответы проверяет организатор.'},
         {title:'Запустите таймер, когда будете готовы', pane:'game', target:'shared-start', fallbackTarget:'playerNavStats', text:'Когда все игроки будут готовы к игре, создателю комнаты нужно нажать «Начать расследование» и запустить таймер. До запуска таймера открыть брифинг и другие документы, а также начать расследование не получится.'}
     ];
+    const mobileSteps = {
+        0:{text:'Покажем основные инструменты игры. Читайте подсказки и нажимайте «Далее». Обучение можно пропустить и открыть снова из меню.'},
+        1:{target:'receivedApplicationsTitle',fallbackTarget:'applications-tab',secondaryTarget:'applications-tab',text:'После запуска таймера откройте брифинг в «Материалах». Здесь же будут газеты, фотографии и другие документы. Перечитывать их можно без новых поездок.'},
+        2:{text:'Во вкладке «Адреса» собраны жители и организации города. Ищите имя, название или адрес из материалов дела.'},
+        3:{fallbackTarget:'addressbook-tab',text:'Введите имя или название в поиск. Найденный адрес можно перенести в форму поездки — сам выбор ещё не расходует поездку.'},
+        4:{target:'locationSearchTitle',fallbackTarget:'game-tab',text:'В «Журнале» выберите район, дом и квартиру, затем нажмите «Поехать». Обсудите адрес с командой: каждая поездка учитывается в результате.'},
+        5:{target:'tripHistoryTitle',fallbackTarget:'game-tab',text:'Здесь сохраняются разговоры и результаты поездок. Ищите нужную сцену по истории и перечитывайте её без новой поездки.'},
+        6:{text:'Кнопка «+» создаёт стикер. Двигайте доску одним пальцем, масштабируйте двумя. Нажмите два стикера по очереди, чтобы соединить их нитью.'},
+        7:{target:'roomTimer',fallbackTarget:'game-tab',text:'В «Журнале» видны время и число поездок. Таймер появится после старта. Создатель комнаты управляет паузой и продолжением игры.'},
+        8:{text:'Во вкладке «Вопросы» команда записывает свои версии. Бланк станет доступен после начала игры. Обосновывайте ответы найденными уликами.'},
+        9:{text:'Когда откроется бланк, заполните ответы и нажмите «Отправить все ответы». Сохранённый черновик сам по себе не отправляется.'},
+        10:{watchTarget:'playerNavControls',text:'Когда команда будет готова, создатель комнаты нажимает «Начать расследование». До старта документы закрыты. Завершение обучения не запускает таймер.'}
+    };
+    const compact=()=>window.innerWidth<900||window.innerHeight<=500;
+    const currentStep=()=>compact()?{...steps[index],...mobileSteps[index]}:steps[index];
+    const layoutKey=()=>[compact(),window.innerWidth<768||(window.innerWidth<=950&&window.innerHeight<=500)].join(':');
+    let mobileHighlights=[],contentObserver,renderedLayout;
+    function clearMobileHighlights(){for(const element of mobileHighlights)element.classList.remove('game-tutorial-target');mobileHighlights=[];}
+    function highlightMobile(element,view,cardBox){
+        if(!visible(element))return;
+        const r=element.getBoundingClientRect();
+        if(r.right-r.left<1||r.bottom-r.top<1||r.left<view.left||r.right>view.right||r.top<view.top||r.bottom>view.bottom)return;
+        if(r.left<cardBox.right&&r.right>cardBox.left&&r.top<cardBox.bottom&&r.bottom>cardBox.top)return;
+        const nav=byId('playerBottomNav');
+        const navRect=visible(nav)?nav.getBoundingClientRect():null;
+        if(!navigationTarget(element)&&navRect&&navRect.top>view.top+view.height*.5&&r.bottom>navRect.top-3)return;
+        for(let parent=element.parentElement;parent&&parent!==document.body;parent=parent.parentElement){
+            const css=window.getComputedStyle?.(parent);
+            if(!/(auto|scroll|hidden|clip)/.test([css?.overflow,css?.overflowX,css?.overflowY].join(' ')))continue;
+            const bounds=parent.getBoundingClientRect();
+            if(r.top<bounds.top||r.bottom>bounds.bottom||r.left<bounds.left||r.right>bounds.right)return;
+        }
+        element.classList.add('game-tutorial-target');mobileHighlights.push(element);
+    }
     let dialog,card,spotlight,secondarySpotlight,targetObserver,index=0,frame=0,origin=null,active=false;
     const byId=id=>id?document.getElementById(id):null;
     const read=()=>{try{return JSON.parse(localStorage.getItem(storageKey)||'null');}catch(_){return null;}};
     const remember=status=>{try{localStorage.setItem(storageKey,JSON.stringify({status,step:index,total:steps.length}));}catch(_){}};
     const visible=element=>element?.getClientRects().length>0;
-    const currentTarget=()=>{const step=steps[index],target=byId(step.target);return visible(target)?target:byId(step.fallbackTarget);};
+    const currentTarget=()=>{const step=currentStep(),target=byId(step.target);return visible(target)?target:byId(step.fallbackTarget);};
     const navigationTarget=target=>target?.id?.endsWith('-tab')||target?.closest?.('#playerNavTabs');
     const viewport=()=>{
         const view=window.visualViewport,left=view?.offsetLeft||0,top=view?.offsetTop||0;
@@ -45,35 +79,30 @@
     function position() {
         if(!active)return;
         const view=viewport(),{width,height}=view,gap=16,pad=12;
-        const target=currentTarget(),extra=byId(steps[index].secondaryTarget);
+        const target=currentTarget(),extra=byId(currentStep().secondaryTarget);
+        clearMobileHighlights();
         let primary=targetRect(target),secondary=targetRect(extra);
         const r=primary||secondary;
         const mobile=width<900||height<=500,landscape=mobile&&width>=600&&width>height;
         dialog.classList.toggle('is-mobile',mobile);
         if(mobile){
             const nav=targetRect(byId('playerBottomNav'));
-            const bottomTarget=[nav, navigationTarget(target)&&primary, navigationTarget(extra)&&secondary].find(rect=>rect&&rect.top>view.top+height*.6);
+            const bottomTarget=[nav,navigationTarget(target)&&primary,navigationTarget(extra)&&secondary].find(rect=>rect&&rect.top>view.top+height*.5);
             const bottom=bottomTarget?bottomTarget.top-10:view.bottom-pad;
-            const available=Math.max(160,bottom-view.top-pad);
-            card.style.width=(landscape?Math.min(400,Math.round(width*.48)):width-pad*2)+'px';
-            card.style.maxHeight=available+'px';
-            // Keep controls in one place; only the description scrolls on small screens.
-            card.style.height=r?(landscape?available:Math.min(360,Math.round(height*.54),Math.max(180,available-100)))+'px':'';
+            const available=Math.max(1,bottom-view.top-pad);
+            card.style.width=(landscape?Math.min(380,Math.round(width*.46)):width-pad*2)+'px';
+            card.style.maxHeight=Math.min(available,landscape?available:Math.min(320,Math.round(height*.46)))+'px';
+            card.style.height=r?card.style.maxHeight:'';
             const cw=card.offsetWidth,ch=card.offsetHeight;
             const rightSide=!r||(r.left+r.right)/2<view.left+width/2;
             const left=landscape&&r?(rightSide?view.right-cw-pad:view.left+pad):view.left+(width-cw)/2;
-            const top=r?(landscape?view.top+pad:bottom-ch):view.top+(bottom-view.top-ch)/2;
-            Object.assign(card.style,{transform:'none',left:left+'px',top:Math.max(view.top+pad,top)+'px'});
-            // A tall panel may continue behind the sheet. Light only its visible part,
-            // while keeping the separately highlighted bottom navigation unobstructed.
-            const clip=(rect,element)=>{
-                if(!rect||navigationTarget(element))return rect;
-                const clipped={...rect};
-                if(landscape){if(rightSide)clipped.right=Math.min(clipped.right,left-gap);else clipped.left=Math.max(clipped.left,left+cw+gap);}
-                else clipped.bottom=Math.min(clipped.bottom,top-gap);
-                return clipped.right>clipped.left&&clipped.bottom>clipped.top?clipped:null;
-            };
-            primary=clip(primary,target);secondary=clip(secondary,extra);
+            const top=!r?view.top+(bottom-view.top-ch)/2:landscape||currentStep().pane==='board'?view.top+pad:bottom-ch;
+            const placedTop=Math.max(view.top+pad,top);
+            Object.assign(card.style,{transform:'none',left:left+'px',top:placedTop+'px'});
+            const cardBox={left:left-6,right:left+cw+6,top:placedTop-6,bottom:placedTop+ch+6};
+            highlightMobile(target,view,cardBox);highlightMobile(extra,view,cardBox);
+            // Mobile outlines belong to the actual DOM elements, never to detached screen coordinates.
+            primary=null;secondary=null;
         }else{
             card.style.width='';card.style.height='';
             if(r&&steps[index].secondaryTarget&&width>=900){
@@ -101,17 +130,24 @@
     function revealTarget(){
         const target=currentTarget();
         if(!visible(target))return;
-        if(navigationTarget(target))return;
+        if(navigationTarget(target)||(compact()&&currentStep().pane==='board'))return;
         // Native modal content is inert in some browsers, which blocks scrolling it into view.
         // Release and restore the modal synchronously, before the next paint.
         const wasOpen=dialog.open,focus=document.activeElement;
         if(wasOpen)dialog.close();
         target.scrollIntoView({block:window.innerWidth<900?'start':'center',inline:'nearest',behavior:'instant'});
-        if(window.innerWidth<900)window.scrollBy({top:-12,behavior:'instant'});
+        if(compact()){
+            const view=viewport(),navbar=byId('gameNavbar');
+            const css=navbar&&window.getComputedStyle?.(navbar);
+            const obstruction=visible(navbar)&&['fixed','sticky'].includes(css?.position)?navbar.getBoundingClientRect().bottom:view.top;
+            const top=Math.max(view.top,obstruction)+12;
+            window.scrollBy({top:target.getBoundingClientRect().top-top,behavior:'instant'});
+        }
         if(wasOpen){dialog.showModal();focus?.focus({preventScroll:true});}
     }
     function render() {
-        const step=steps[index];
+        const step=currentStep();renderedLayout=layoutKey();
+        clearMobileHighlights();
         const narrow=window.innerWidth<768||(window.innerWidth<=950&&window.innerHeight<=500);
         window.gameTutorialNavigation?.open(narrow&&step.narrowPane?step.narrowPane:step.pane);
         byId('gameTutorialTitle').textContent=step.title;
@@ -124,12 +160,12 @@
         remember('active');
         byId('gameTutorialTitle').focus({preventScroll:true});
         const target=currentTarget();
-        targetObserver.disconnect();
+        targetObserver.disconnect();contentObserver?.disconnect();
         if(target)targetObserver.observe(target);
         const secondary=byId(step.secondaryTarget);
         if(secondary)targetObserver.observe(secondary);
         const watched=byId(step.watchTarget);
-        if(watched)targetObserver.observe(watched);
+        if(watched){targetObserver.observe(watched);contentObserver?.observe(watched,{childList:true,subtree:true});}
         revealTarget();
         position();schedulePosition();
     }
@@ -146,7 +182,7 @@
     function finish(status) {
         if(!active)return;
         active=false;remember(status);cancelAnimationFrame(frame);frame=0;targetObserver.disconnect();
-        dialog.close();
+        dialog.close();clearMobileHighlights();contentObserver?.disconnect();
         document.body.classList.remove('game-tutorial-running');
         window.gameTutorialNavigation?.open(origin?.pane||'game');
         window.scrollTo({left:origin?.x||0,top:origin?.y||0,behavior:'instant'});
@@ -162,6 +198,7 @@
         dialog=byId('gameTutorial');card=byId('gameTutorialCard');spotlight=byId('gameTutorialSpotlight');secondarySpotlight=byId('gameTutorialSecondarySpotlight');
         if(!dialog||!card||!spotlight||!secondarySpotlight)return;
         targetObserver=new ResizeObserver(()=>{if(active){revealTarget();schedulePosition();}});
+        if(window.MutationObserver)contentObserver=new window.MutationObserver(()=>{if(active){revealTarget();schedulePosition();}});
         byId('gameTutorialLaunch')?.addEventListener('click',()=>start());
         byId('gameTutorialSkip').addEventListener('click',()=>finish('skipped'));
         byId('gameTutorialClose').addEventListener('click',()=>finish('skipped'));
@@ -174,7 +211,7 @@
             if(event.key==='ArrowLeft'){event.preventDefault();move(-1);}
         });
         const reposition=()=>{if(active)revealTarget();schedulePosition();};
-        window.addEventListener('resize',()=>{if(active&&steps[index].narrowPane)render();else reposition();});
+        window.addEventListener('resize',()=>{if(active&&renderedLayout!==layoutKey())render();else reposition();});
         window.visualViewport?.addEventListener('resize',reposition);
         window.visualViewport?.addEventListener('scroll',schedulePosition);
         document.addEventListener('scroll',schedulePosition,true);

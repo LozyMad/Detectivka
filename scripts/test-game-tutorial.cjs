@@ -4,7 +4,7 @@ const {browser}=require('./test-helpers/browser-runtime.cjs');
 
 function tour({saved,width=1280,height=900,isTest=false,blockedStorage=false}={}){
  const b=browser(),elements=new Map(),opened=[];
- const ids=['gameTutorial','gameTutorialCard','gameTutorialBody','gameTutorialSpotlight','gameTutorialSecondarySpotlight','gameTutorialHole','gameTutorialSecondaryHole','gameTutorialTitle','gameTutorialText','gameTutorialCounter','gameTutorialProgress','gameTutorialBack','gameTutorialNext','gameTutorialSkip','gameTutorialClose','gameTutorialLaunch','receivedApplicationsPanel','receivedApplicationsList','applications','addressbook-tab','playerAddressBookSearch','game-tab','locationSearchPanel','locationSearchTitle','tripHistory','tripHistoryTitle','boardCreate','board-tab','playerNavStats','playerBottomNav','questions-tab','questionsList','submitAllAnswersBtn'];
+ const ids=['gameTutorial','gameTutorialCard','gameTutorialBody','gameTutorialSpotlight','gameTutorialSecondarySpotlight','gameTutorialHole','gameTutorialSecondaryHole','gameTutorialTitle','gameTutorialText','gameTutorialCounter','gameTutorialProgress','gameTutorialBack','gameTutorialNext','gameTutorialSkip','gameTutorialClose','gameTutorialLaunch','receivedApplicationsTitle','applications-tab','receivedApplicationsPanel','receivedApplicationsList','applications','addressbook-tab','playerAddressBookSearch','game-tab','locationSearchPanel','locationSearchTitle','tripHistory','tripHistoryTitle','boardCreate','board-tab','roomTimer','playerNavStats','playerBottomNav','questions-tab','questionsList','submitAllAnswersBtn'];
  for(const id of ids){
   const el=b.element(id);elements.set(id,el);el.hidden=false;el.offsetWidth=Math.min(400,width-24);el.offsetHeight=Math.min(430,height-24);
   el.click=()=>el.emit('click');el.getClientRects=()=>el.hidden?[]:[{}];
@@ -35,11 +35,12 @@ test('send step highlights the questions tab while locked and follows the real s
  b.get('questions-tab').getBoundingClientRect=()=>({left:90,top:780,right:150,bottom:830});
  b.get('submitAllAnswersBtn').getBoundingClientRect=()=>({left:30,top:100,right:350,bottom:145});
  await b.clock.advance(0);
- assert.equal(b.get('gameTutorialHole').getAttribute('x'),'84');
+ assert.equal(b.get('questions-tab').classList.contains('game-tutorial-target'),true);
+ assert.equal(b.get('gameTutorialSpotlight').hidden,true);
  assert.ok(parseFloat(b.get('gameTutorialCard').style.top)+b.get('gameTutorialCard').offsetHeight<780);
  b.get('submitAllAnswersBtn').hidden=false;b.resize('questionsList');await b.clock.advance(0);
- assert.equal(b.get('gameTutorialHole').getAttribute('x'),'24');
- assert.equal(b.get('gameTutorialHole').getAttribute('height'),'57');
+ assert.equal(b.get('submitAllAnswersBtn').classList.contains('game-tutorial-target'),true);
+ assert.equal(b.get('questions-tab').classList.contains('game-tutorial-target'),false);
  assert.equal(b.calls.length,0);
 });
 
@@ -47,13 +48,13 @@ test('phone sheet stays above bottom navigation, leaves a visible target and res
  const b=tour({width:390,height:740,saved:{status:'active',step:4,total:11}});
  b.get('playerBottomNav').getBoundingClientRect=()=>({left:0,top:666,right:390,bottom:740});
  b.get('game-tab').getBoundingClientRect=()=>({left:0,top:672,right:78,bottom:734});
- b.get('locationSearchPanel').getBoundingClientRect=()=>({left:20,top:12,right:370,bottom:530});
+ b.get('locationSearchTitle').getBoundingClientRect=()=>({left:20,top:12,right:370,bottom:44});
  await b.clock.advance(0);
  const card=b.get('gameTutorialCard'),top=parseFloat(card.style.top);
  assert.ok(top+card.offsetHeight<666);
- assert.ok(Number(b.get('gameTutorialHole').getAttribute('height'))>80);
- assert.ok(Number(b.get('gameTutorialHole').getAttribute('y'))+Number(b.get('gameTutorialHole').getAttribute('height'))<top);
- assert.equal(b.get('gameTutorialSecondarySpotlight').hidden,false);
+ assert.equal(b.get('locationSearchTitle').classList.contains('game-tutorial-target'),true);
+ assert.equal(b.get('game-tab').classList.contains('game-tutorial-target'),true);
+ assert.equal(b.get('gameTutorialSecondarySpotlight').hidden,true);
  b.get('gameTutorialBody').scrollTop=90;b.click('gameTutorialNext');
  assert.equal(card.style.top,top+'px');assert.equal(b.get('gameTutorialBody').scrollTop,0);
  assert.equal(b.calls.length,0);
@@ -148,4 +149,30 @@ test('tour card stays inside desktop, narrow phone and landscape viewports, incl
    b.click('gameTutorialNext');
   }
  }
+});
+
+test('mobile tour never outlines an offscreen element or invents a clipped rectangle',async()=>{
+ const b=tour({width:390,height:740,saved:{status:'active',step:4,total:11}});
+ b.get('locationSearchTitle').getBoundingClientRect=()=>({left:20,top:900,right:370,bottom:940});
+ await b.clock.advance(0);
+ assert.equal(b.get('locationSearchTitle').classList.contains('game-tutorial-target'),false);
+ assert.equal(b.get('gameTutorialSpotlight').hidden,true);
+ assert.equal(b.get('gameTutorialHole').getAttribute('height'),'0');
+ b.click('gameTutorialSkip');
+ assert.equal(b.get('game-tab').classList.contains('game-tutorial-target'),false);
+});
+
+test('mobile highlights require the actual element to fit its scroll container and avoid the instruction card',async()=>{
+ const b=tour({width:390,height:740,saved:{status:'active',step:4,total:11}});
+ const parent={getBoundingClientRect:()=>({left:0,top:70,right:390,bottom:200})};
+ b.get('locationSearchTitle').parentElement=parent;
+ b.window.getComputedStyle=el=>el===parent?{overflowY:'hidden'}:{};
+ await b.clock.advance(0);
+ assert.equal(b.get('locationSearchTitle').classList.contains('game-tutorial-target'),false);
+ parent.getBoundingClientRect=()=>({left:0,top:0,right:390,bottom:200});
+ b.resize('locationSearchTitle');await b.clock.advance(0);
+ assert.equal(b.get('locationSearchTitle').classList.contains('game-tutorial-target'),true);
+ b.get('locationSearchTitle').getBoundingClientRect=()=>({left:20,top:650,right:370,bottom:690});
+ b.window.emit('resize');await b.clock.advance(0);
+ assert.equal(b.get('locationSearchTitle').classList.contains('game-tutorial-target'),false);
 });
