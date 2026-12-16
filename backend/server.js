@@ -230,6 +230,15 @@ database.init().then(async () => {
   await require('./services/playerCatalogSeed').seedCatalog();
   require('./services/playerRuntime').cabinet.scoring.aiReviews.start();
   require('./services/playerRuntime').cabinet.scoring.individualReviews.start();
+  const { shared } = require('./services/playerRuntime').cabinet;
+  let roomExpiryBusy = false;
+  setInterval(async () => {
+    if (roomExpiryBusy) return;
+    roomExpiryBusy = true;
+    try { await shared.settleExpired(); }
+    catch (error) { console.warn('[Room expiry] Could not check deadlines:', error.code || error.name); }
+    finally { roomExpiryBusy = false; }
+  }, 3000).unref();
   await require('./services/borisBlogRevision').updateDefaultBorisBlogs();
   // РАДИКАЛЬНАЯ инициализация вариантов выбора для ВСЕХ адресов
   try {

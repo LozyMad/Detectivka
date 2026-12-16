@@ -54,6 +54,43 @@ test('an invalid final answer sheet cannot finish the room or consume an attempt
  assert.equal((await f.query('SELECT * FROM question_answers')).rows.length,0);
 });
 
+test('natural shared timeout submits saved partial answers before scoring, exactly once',async t=>{
+ const f=await fixture(t);
+ await f.query("INSERT INTO questions VALUES (3,1,'Where?',2,TRUE)");
+ await f.query("UPDATE player_products SET rubric=$1 WHERE id='demo'", [JSON.stringify([
+   {question_id:1,answers:['Анна Лебедева']},{question_id:3,answers:['В архиве']}
+ ])]);
+ const run=await f.begin(), identity={id:run.room_user_id,room_id:run.room_id};
+ await f.store.shared.saveDraft(identity,{question_id:1,text:'Анна Лебедева',revision:0});
+ const end=new Date(Date.now()-1000).toISOString();
+ await f.query('UPDATE rooms SET game_end_time=$1 WHERE id=$2',[end,run.room_id]);
+ await Promise.all([f.store.shared.expire(run.room_id),f.store.shared.expire(run.room_id)]);
+ const result=await f.store.shared.result(identity);
+ assert.deepEqual(result.scoring.grades.map(x=>[x.answer_text,x.grade]),[['Анна Лебедева',5],['',0]]);
+ assert.equal((await f.query('SELECT answers_submitted FROM shared_rooms WHERE room_id=$1',[run.room_id])).rows[0].answers_submitted,1);
+ assert.equal((await f.query('SELECT game_end_time FROM rooms WHERE id=$1',[run.room_id])).rows[0].game_end_time,end);
+ assert.equal((await f.query('SELECT * FROM question_answers WHERE room_user_id=$1',[run.room_user_id])).rows.length,2);
+ assert.equal((await f.query('SELECT * FROM player_attempts WHERE run_id=$1',[run.id])).rows.length,1);
+});
+
+test('natural timeout preserves manual submissions and never promotes drafts from already finished or paused rooms',async t=>{
+ const f=await fixture(t), run=await f.begin();
+ const identity={id:run.room_user_id,room_id:run.room_id};
+ await f.store.shared.saveDraft(identity,{question_id:1,text:'Draft',revision:0});
+ const end=new Date(Date.now()-1000).toISOString();
+ await f.query("UPDATE rooms SET game_end_time=$1,state='paused' WHERE id=$2",[end,run.room_id]);
+ await f.store.shared.expire(run.room_id);
+ assert.equal((await f.roomSync(run.room_id)).state,'paused');
+ await f.query("UPDATE rooms SET state='finished' WHERE id=$1",[run.room_id]);
+ await f.store.shared.expire(run.room_id);
+ assert.equal((await f.query('SELECT * FROM question_answers')).rows.length,0);
+ await f.query("UPDATE rooms SET state='running',game_end_time=$1 WHERE id=$2",[new Date(Date.now()+6300000).toISOString(),run.room_id]);
+ await f.store.shared.submitAnswers(identity,{answers:[{question_id:1,text:'Manual',revision:1}]});
+ await f.query('UPDATE rooms SET game_end_time=$1 WHERE id=$2',[end,run.room_id]);
+ await f.store.shared.expire(run.room_id);
+ assert.deepEqual((await f.query('SELECT answer_text FROM question_answers')).rows,[{answer_text:'Manual'}]);
+});
+
 test('real HTTP: a finished team can read only its result, while gameplay and invalid identities remain blocked',async t=>{
  const f=await fixture(t);const run=await f.begin();
  const fs=require('node:fs'),vm=require('node:vm'),express=require('../backend/node_modules/express'),jwt=require('../backend/node_modules/jsonwebtoken');

@@ -1,5 +1,6 @@
 const Room = require('../models/room');
 let houseSynchronizer = null;
+let sharedExpirer = null;
 
 function remainingSeconds(room, now = new Date()) {
   if (!room || room.is_test || !room.game_end_time) return null;
@@ -29,10 +30,11 @@ async function syncRoomTimer(roomId, room = null) {
     return Room.getById(roomId);
   }
   if (now >= end) {
+    if (current.is_shared && sharedExpirer && await sharedExpirer(roomId)) return Room.getById(roomId);
     await Room.finishIfRunning(roomId, new Date(now).toISOString());
     return Room.getById(roomId);
   }
   return current;
 }
 
-module.exports = { remainingSeconds, syncRoomTimer, setHouseSynchronizer(fn) { houseSynchronizer = fn; } };
+module.exports = { remainingSeconds, syncRoomTimer, setHouseSynchronizer(fn) { houseSynchronizer = fn; }, setSharedExpirer(fn) { sharedExpirer = fn; } };

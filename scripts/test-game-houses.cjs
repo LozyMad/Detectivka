@@ -269,6 +269,30 @@ test('expiry and halfway pause synchronize every room even when clients were dis
   await f.control(half,'resume');assert.equal((await f.roomSync(c.room_id)).state,'running');
 });
 
+test('natural house expiry submits only saved answers for running agencies',async t=>{
+  const f=await fixture(t),id=await f.create({questions_immediate:true});
+  const a=await f.add(id,'Авто'),b=await f.add(id,'Отправлено вручную'),c=await f.add(id,'Пусто');
+  await f.control(id,'start');
+  const ua=await f.user(a.room_id),ub=await f.user(b.room_id),uc=await f.user(c.room_id);
+  await f.store.shared.saveDraft(ua,{question_id:1,text:'Анна',revision:0});
+  await f.store.shared.saveDraft(ub,{question_id:1,text:'Черновик',revision:0});
+  await f.store.shared.submitAnswers(ub,{finish:true,answers:[{question_id:1,text:'Вручную',revision:1}]});
+  await f.store.shared.saveDraft(uc,{question_id:1,text:'  ',revision:0});
+  await f.query('UPDATE game_houses SET game_end_time=$1 WHERE id=$2',[new Date(Date.now()-1000).toISOString(),id]);
+  await Promise.all([f.roomSync(a.room_id),f.roomSync(c.room_id)]);
+  assert.deepEqual((await f.query('SELECT room_user_id,answer_text FROM question_answers ORDER BY room_user_id')).rows,[
+    {room_user_id:ua.id,answer_text:'Анна'},{room_user_id:ub.id,answer_text:'Вручную'}
+  ]);
+  assert.deepEqual((await f.query('SELECT answers_submitted FROM shared_rooms ORDER BY room_id')).rows.map(x=>Number(x.answers_submitted)),[1,1,0]);
+  assert.equal((await f.store.shared.result(ua)).scoring.points,5);
+  const manual=await f.create({questions_immediate:true}),d=await f.add(manual,'Ручная остановка');
+  await f.control(manual,'start');
+  const ud=await f.user(d.room_id);
+  await f.store.shared.saveDraft(ud,{question_id:1,text:'Не отправлять',revision:0});
+  await f.control(manual,'finish',{confirmed:true});
+  assert.equal((await f.query('SELECT answer_text FROM question_answers WHERE room_user_id=$1',[ud.id])).rows.length,0);
+});
+
 test('early submission closes only its agency; team drafts, results and answer keys remain isolated',async t=>{
   const f=await fixture(t),id=await f.create(),a=await f.add(id,'А'),b=await f.add(id,'Б');await f.control(id,'start');
   await f.query('UPDATE game_houses SET game_end_time=$1 WHERE id=$2',[new Date(Date.now()+6200000).toISOString(),id]);

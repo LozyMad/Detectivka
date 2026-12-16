@@ -194,12 +194,24 @@ function createGameHouses({ query, transaction, shared, scoring, finalizeRoom, r
         const current = await one(q, 'SELECT * FROM game_houses WHERE id=$1', [id]);
         if (!current || current.state !== 'running' || !current.game_end_time) return current;
         const end = new Date(current.game_end_time).getTime(), half = end - Number(current.duration_seconds) * 500;
+        const autoSubmitted = [];
         if (current.pause_halfway && !current.halfway_paused && Date.now() >= half) {
           current.state = 'paused'; current.paused_at = new Date(half).toISOString(); current.halfway_paused = 1;
-        } else if (Date.now() >= end) { current.state = 'finished'; current.paused_at = null; }
+        } else if (Date.now() >= end) {
+          const teams = (await q('SELECT room_id FROM house_teams WHERE house_id=$1 ORDER BY room_id', [id])).rows;
+          for (const { room_id } of teams) {
+            await q('UPDATE rooms SET name=name WHERE id=$1', [room_id]);
+            const room = await one(q, 'SELECT * FROM rooms WHERE id=$1', [room_id]);
+            if (room?.state === 'running' && room.game_start_time && !room.is_test &&
+                await shared.submitSavedDrafts(q, room)) autoSubmitted.push(room_id);
+          }
+          current.state = 'finished'; current.paused_at = null;
+        }
         else return current;
         await q('UPDATE game_houses SET state=$1,paused_at=$2,halfway_paused=$3,revision=revision+1 WHERE id=$4', [current.state,current.paused_at,current.halfway_paused,id]);
-        current.revision++; await mirror(q,current); return current;
+        current.revision++; await mirror(q,current);
+        for (const roomId of autoSubmitted) await finalizeRoom(roomId,q);
+        return current;
       });
     }
     return house;

@@ -100,6 +100,46 @@ function createSharedRooms({query,transaction,postgres=false,roomSync,remainingS
     await finalize(room.id,q,elapsed);
     return {submitted:true,finished:true};
   }
+  // The caller holds the same room write lock as saveDraft and submitAnswers.
+  async function submitSavedDrafts(q,room){
+    if(room.is_test||room.state!=='running'||!room.game_start_time)return false;
+    const link=await one(q,'SELECT * FROM shared_rooms WHERE room_id=$1',[room.id]);
+    if(!link||link.answers_submitted)return false;
+    const questions=await activeQuestions(room,q);
+    if(!questions.length)return false;
+    const drafts=new Map((await q('SELECT question_id,answer_text FROM shared_answer_drafts WHERE room_id=$1',[room.id])).rows.map(d=>[Number(d.question_id),d.answer_text]));
+    if(!questions.some(question=>String(drafts.get(Number(question.id))||'').trim()))return false;
+    for(const question of questions){
+      const answer=drafts.get(Number(question.id));
+      const text=String(answer||'').trim()?answer:'';
+      const existing=await one(q,'SELECT id FROM question_answers WHERE room_user_id=$1 AND question_id=$2 ORDER BY id DESC LIMIT 1',[link.room_user_id,question.id]);
+      if(existing)await q('UPDATE question_answers SET answer_text=$1 WHERE id=$2',[text,existing.id]);
+      else await q('INSERT INTO question_answers (question_id,room_user_id,answer_text) VALUES ($1,$2,$3)',[question.id,link.room_user_id,text]);
+    }
+    await q('UPDATE shared_rooms SET answers_submitted=1 WHERE room_id=$1',[room.id]);
+    return true;
+  }
+  async function expire(roomId){
+    return transaction(async q=>{
+      await q('UPDATE rooms SET name=name WHERE id=$1',[roomId]);
+      const room=await one(q,'SELECT * FROM rooms WHERE id=$1',[roomId]);
+      if(!room||!await one(q,'SELECT room_id FROM shared_rooms WHERE room_id=$1',[roomId]))return false;
+      const end=room.game_end_time?new Date(room.game_end_time).getTime():NaN;
+      // Re-read under lock: a concurrent pause, extension or manual finish wins.
+      if(room.is_test||room.state!=='running'||!Number.isFinite(end)||Date.now()<end)return true;
+      await submitSavedDrafts(q,room);
+      await q("UPDATE rooms SET state='finished',paused_at=NULL WHERE id=$1",[roomId]);
+      await finalize(roomId,q,Number(room.duration_seconds));
+      return true;
+    });
+  }
+  async function settleExpired(){
+    const due=(await query("SELECT r.id FROM rooms r JOIN shared_rooms h ON h.room_id=r.id WHERE r.is_test=FALSE AND r.state='running' AND r.game_end_time<=$1 ORDER BY r.game_end_time,r.id LIMIT 50",[now()])).rows;
+    for(const {id} of due){
+      try {await roomSync(id);}
+      catch(error){console.warn('[Room expiry] Shared room could not be finalized:',id,error.code||error.name);}
+    }
+  }
   async function result(identity){
     const link=await authorize(identity);const room=await roomSync(link.room_id);
     if(!room)fail(404,'Комната не найдена');
@@ -110,6 +150,6 @@ function createSharedRooms({query,transaction,postgres=false,roomSync,remainingS
     const summary=await scoring?.publicSummary(room.id)||null;
     return {room:{id:room.id,name:room.name},scoring:awaiting&&summary?{...summary,grades:[]}:summary,awaiting_house_finish:awaiting,ranked:false,rating_rule:awaiting?'Ваше расследование завершено. Разбор откроется, когда остальные агентства закончат игру или организатор завершит дом.':'Гонорар зависит от качества ответов и количества поездок. Оценка каждого ответа — от 0 до 5.'};
   }
-  return {init,provision,adminInvite,join,identity,authorize,activeQuestions,snapshot,saveNotes,saveDraft,submitAnswers,result,setFinalizer(fn){finalize=fn;},setScoring(service){scoring=service;},setHouses(service){houses=service;}};
+  return {init,provision,adminInvite,join,identity,authorize,activeQuestions,snapshot,saveNotes,saveDraft,submitAnswers,submitSavedDrafts,expire,settleExpired,result,setFinalizer(fn){finalize=fn;},setScoring(service){scoring=service;},setHouses(service){houses=service;}};
 }
 module.exports={createSharedRooms};
