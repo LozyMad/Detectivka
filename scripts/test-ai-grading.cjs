@@ -377,3 +377,23 @@ test('super-admin stage checks the five sheets before saving, never exposes the 
   assert.equal((await ai.operate(chief,3,{action:'disable'})).enabled,false);
   assert.equal(await ai.freeze(f.query,3,windowQuestions),null);
 });
+
+test('window demo publishes the verified score even when the model flags an ambiguous answer', async t=>{
+  const {VERSION} = require('../backend/services/windowCaseGrading');
+  const f = await fixture(t,{grade:async ({questions})=>{
+    const grades=fullGrades(questions);
+    grades[0]={...grades[0],matched:[],grade:0,needs_review:true,review_reason:'Есть два толкования.'};
+    return {grades,usage:{},model:config.modelUri};
+  }});
+  const snapshot=(await f.query('SELECT questions FROM player_room_scoring WHERE room_id=1')).rows[0];
+  const questions=JSON.parse(snapshot.questions).slice(0,5).map(q=>({...q,ai_rule:{...q.ai_rule,version:VERSION}}));
+  await f.query('UPDATE player_room_scoring SET questions=$1,max_points=25 WHERE room_id=1',[JSON.stringify(questions)]);
+  await f.finish();
+  await f.scoring.aiReviews.tick();
+  const result=await f.scoring.publicSummary(1);
+  assert.equal(result.ai_review.status,'completed');
+  assert.equal(result.review_status,'graded');
+  assert.equal(result.points,20);
+  assert.equal(result.grades.length,5);
+  assert.doesNotMatch(result.grades[0].comment, /ручн|Нужна проверка/i);
+});

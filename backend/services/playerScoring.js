@@ -1,6 +1,7 @@
 'use strict';
 const {configured, freezeScenarioRubric} = require('./scenarioAiGrading');
 const {TABLE:windowAiTable,createWindowCaseCalibration} = require('./windowCaseCalibration');
+const {VERSION:WINDOW_CASE_VERSION} = require('./windowCaseGrading');
 const FORMULA_VERSION=2, DEFAULT_MAX_FEE=2000, DEFAULT_STANDARD_TRIPS=20;
 const fail=(status,message)=>{const e=new Error(message);e.status=status;throw e;};
 const now=()=>new Date().toISOString();
@@ -143,7 +144,11 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
     const f=await one(q,'SELECT * FROM player_room_scoring WHERE room_id=$1',[job.room_id]);
     if(!f||f.review_status!=='pending_review'||f.revision!==job.expected_revision)return 'superseded';
     const questions=JSON.parse(f.questions),answers=await savedAnswers(q,f);
-    const grades=require('./yandexGrading').validateGrades({grades:result.grades},questions,answers);
+    const verified=require('./yandexGrading').validateGrades({grades:result.grades},questions,answers);
+    // Keep provider errors pending; only override an ambiguity flag on a valid demo score.
+    const demo=questions.length>0&&questions.every(q=>q.ai_rule?.version===WINDOW_CASE_VERSION);
+    const grades=demo?verified.map(g=>g.needs_review?{...g,needs_review:false,review_reason:'',
+      comment:'Балл выставлен по тем элементам ответа, которые удалось подтвердить.'}:g):verified;
     for(const g of grades)await q('INSERT INTO player_answer_grades (room_id,question_id,grade,comment) VALUES ($1,$2,$3,$4) ON CONFLICT(room_id,question_id) DO UPDATE SET grade=excluded.grade,comment=excluded.comment',[job.room_id,g.question_id,g.grade,g.comment+(g.needs_review?'\nНужна проверка: '+g.review_reason:'')]);
     const manual=grades.some(g=>g.needs_review);
     const calculation=manual?null:calculateFee({points:grades.reduce((s,g)=>s+g.grade,0),max_points:Number(f.max_points),trips:Number(f.trips),max_fee:Number(f.max_fee),standard_trips:Number(f.standard_trips),formula_version:Number(f.formula_version)||1});
