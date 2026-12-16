@@ -18,8 +18,10 @@ async function seedCatalog(){
   const windows=rows.filter(s=>s.name.trim().toLocaleLowerCase('ru')==='человек у окна');
   if(windows.length===1){
     const cover='/assets/home/window-case-demo.webp';
-    await upsert(['window-case',windows[0].id,'Человек у окна','Марта Левицкая заметила мужчину в окне заброшенного общежития напротив своего дома. Выясните, кто он и зачем туда пришёл.',cover,0,2700,2,3,null,null]);
+    const windowDescription='Женщина уверена, что из заброшенного дома напротив за ней следят. Милиция проверила здание, но никого не нашла.';
+    await upsert(['window-case',windows[0].id,'Человек у окна',windowDescription,cover,0,2700,2,3,null,null]);
     // Refresh only the old demo settings; do not reset existing rooms or custom catalog values.
+    await query("UPDATE player_products SET description=$1 WHERE id='window-case' AND scenario_id=$2 AND description=$3",[windowDescription,windows[0].id,'Марта Левицкая заметила мужчину в окне заброшенного общежития напротив своего дома. Выясните, кто он и зачем туда пришёл.']);
     await query("UPDATE player_products SET cover=$1 WHERE id='window-case' AND scenario_id=$2 AND cover=$3",[cover,windows[0].id,'/assets/home/window-case-cover.svg']);
     await query("UPDATE player_products SET duration_seconds=2700 WHERE id='window-case' AND scenario_id=$1 AND duration_seconds=1800",[windows[0].id]);
     // Switch the old offer only if the replacement is published and playable.
