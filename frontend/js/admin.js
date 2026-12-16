@@ -96,7 +96,7 @@ function checkAdminAuth() {
 
 function canOpenAdminTab(tabName, adminLevel = currentUser?.admin_level) {
     return adminLevel === 'super_admin' ||
-        !['users', 'scenarios', 'permissions', 'backup', 'enquiries'].includes(tabName);
+        !['users', 'scenarios', 'permissions', 'backup', 'enquiries', 'caseFeedback'].includes(tabName);
 }
 
 function setupAdminInterface(adminLevel) {

@@ -1,6 +1,7 @@
+import { showCaseFeedback } from './case-feedback.mjs';
 import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs';
 import { bundles, caseDetails, catalog, checkout, renderCatalog } from './library.mjs';
-import { profile, renderHistory, historyPage, accountPage } from './profile.mjs';
+import { profile, renderHistory, historyPage, accountPage } from './profile.mjs?v=case-feedback1';
 import { markResultRead, resultNotice, resultPath } from './cabinet.mjs';
 import {
   creationDialog,
@@ -630,7 +631,8 @@ export function startPlayer(window) {
     stopResultWatch?.();
     const id = params.get('game');
     if (!id) throw new Error('Откройте результат из истории расследований');
-    content.innerHTML = `<header class="cabinet-heading"><div><span class="eyebrow">История расследований</span><h1>Разбор расследования</h1></div><a class="button secondary" href="/history">К истории</a></header><section class="panel result-page"><div id="cabinet-result-content" role="status">Загружаем результат…</div><button class="button secondary" data-action="cabinet-result" hidden id="result-retry">Обновить результат</button></section>`;
+    content.innerHTML = `<header class="cabinet-heading"><div><span class="eyebrow">История расследований</span><h1>Разбор расследования</h1></div><a class="button secondary" href="/history">К истории</a></header><section class="panel result-page"><div id="cabinet-result-content" role="status">Загружаем результат…</div><button class="button secondary" data-action="cabinet-result" hidden id="result-retry">Обновить результат</button></section><section id="case-feedback" class="panel case-feedback" hidden aria-label="Оценка расследования"></section>`;
+    showCaseFeedback(document.getElementById('case-feedback'), api, id, location.hash === '#case-feedback');
     stopResultWatch = window.detektumResults.watch({
       load: () => api('/games/' + encodeURIComponent(id) + '/result'),
       isActive: () => !departed && route === '/result',

@@ -561,6 +561,23 @@
  <div class="ws-section-line"><h2>Игры в работе</h2><a class="btn btn-outline-secondary btn-sm" href="#games" data-ws-link>Все игры <i class="fas fa-arrow-right" aria-hidden="true"></i></a></div>
  <div id="wsCurrentRooms" class="ws-current-rooms"><p class="ws-empty">Загружаем комнаты и дома…</p></div>
 </section>
+<section id="caseFeedback-tab" class="tab-content" style="display:none" data-no-persist>
+    <div class="ws-section-line">
+        <h2>Отзывы об играх</h2>
+        <button type="button" class="btn btn-outline-primary btn-sm" data-feedback-refresh>Обновить</button>
+    </div>
+    <p class="text-muted" role="status" data-feedback-status></p>
+    <div class="card table-responsive">
+        <table class="table table-hover mb-0">
+            <thead><tr><th scope="col">Дата</th><th scope="col">Дело</th><th scope="col">Игрок и комната</th><th scope="col">Оценка</th><th scope="col">Как узнали о Детектуме</th><th scope="col">Комментарий</th></tr></thead>
+            <tbody data-feedback-list></tbody>
+        </table>
+    </div>
+    <div class="d-flex gap-2 mt-3">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-feedback-prev disabled>Назад</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-feedback-next disabled>Далее</button>
+    </div>
+</section>
 <section id="reviews-tab" class="tab-content" style="display:none" data-no-persist>
     <div class="ws-review-filters">
         <label>Команда или дело<input id="review-search" type="search" class="form-control" placeholder="Название или номер комнаты"></label>
@@ -1771,7 +1788,7 @@
             </form>
         </div></div>
     </div>
-    <script src="js/admin.js?v=workspace2"></script>
+    <script src="js/admin.js?v=case-feedback1"></script>
     <script src="js/admin-players.js?v=window-grading1"></script>
     <script src="js/admin-demo-funnel.js"></script>
     <script src="js/admin-houses.js?v=workspace2"></script>
@@ -1780,7 +1797,8 @@
     <script src="js/choices.js?v=2"></script>
     <script src="js/internet-cafe-admin.js?v=3"></script>
     <script src="js/persist-inputs.js"></script>
-    <script src="js/admin-workspace.js?v=workspace2"></script>
+    <script src="js/admin-case-feedback.js?v=1"></script>
+    <script src="js/admin-workspace.js?v=case-feedback1"></script>
     
     <script>
         // Функции для управления сайдбаром

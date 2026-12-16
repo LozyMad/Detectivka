@@ -1,0 +1,13 @@
+.case-feedback { margin-block: 1.25rem 2rem; scroll-margin-top: 6rem; }
+.case-feedback[hidden], .case-feedback [hidden] { display: none; }
+.case-feedback h2 { margin-top: 0; }
+.case-feedback-form { display: grid; gap: 1rem; max-width: 39rem; }
+.case-feedback-form > label { display: grid; gap: .45rem; }
+.case-feedback-form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.case-feedback-form textarea { resize: vertical; color: inherit; background: #171210; border: 1px solid #6f5749; border-radius: .6rem; padding: .8rem; font: inherit; width: 100%; }
+.feedback-stars { display: flex; flex-wrap: wrap; gap: .2rem; padding-block: .35rem; }
+.feedback-star { position: relative; display: grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; font-size: 1.85rem; line-height: 1; cursor: pointer; color: #b7a294; }
+.feedback-star input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.feedback-star.filled, .feedback-star:hover { color: #f7a256; }
+.feedback-star:focus-within { outline: 2px solid #f7a256; outline-offset: -2px; border-radius: .35rem; }
+.history-feedback-link { margin-block: .2rem; }

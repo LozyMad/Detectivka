@@ -9,6 +9,7 @@
   playerManagement:['players','Игроки','Аккаунты, доступы к делам и история прохождений.'],
   journal:['players','Журнал действий','Изменения доступов, управление комнатами и публикация результатов.'],
   reviews:['results','Проверка и гонорары','Проверка завершённых общих комнат и команд из домов.'],
+  caseFeedback:['results','Отзывы об играх','Оценки, комментарии и ответы о том, как игроки узнали о Детектуме.'],
   answers:['results','Ответы и поездки','Ответы отдельных команд и тестовых комнат.'],
   scenarios:['cases','Список дел','Редактирование сценариев и игровых материалов.'],
   statistics:['cases','Поездки','Удачные и неудачные поездки по районам дела.'],
@@ -20,8 +21,8 @@
   permissions:['access','Доступ к делам','Выдача и отзыв доступа организатора к сценариям.']
  };
  const groupTitles={overview:'Обзор',games:'Игры',players:'Игроки',results:'Результаты',cases:'Дела',enquiries:'Заявки',access:'Доступы'};
- const groupTabs={games:['rooms','houses'],results:['reviews','answers'],players:['playerManagement','journal'],cases:['scenarios','statistics','scoring','addressBook']};
- const paths={overview:'overview',rooms:'games',houses:'games/houses',reviews:'results',answers:'results/answers',playerManagement:'players',journal:'players/journal',scenarios:'cases',statistics:'cases/trips',scoring:'cases/criteria',addressBook:'cases/address-book',backup:'cases/import',enquiries:'enquiries',users:'access',permissions:'access/organizers'};
+ const groupTabs={games:['rooms','houses'],results:['reviews','answers','caseFeedback'],players:['playerManagement','journal'],cases:['scenarios','statistics','scoring','addressBook']};
+ const paths={overview:'overview',rooms:'games',houses:'games/houses',reviews:'results',answers:'results/answers',caseFeedback:'results/feedback',playerManagement:'players',journal:'players/journal',scenarios:'cases',statistics:'cases/trips',scoring:'cases/criteria',addressBook:'cases/address-book',backup:'cases/import',enquiries:'enquiries',users:'access',permissions:'access/organizers'};
  const legacyPaths={rooms:'rooms',houses:'houses',reviews:'reviews',answers:'answers','player-management':'playerManagement',scenarios:'scenarios',statistics:'statistics',addressBook:'addressBook',backup:'backup',users:'users',permissions:'permissions'};
  const routeEntries=Object.entries(paths).sort((a,b)=>b[1].length-a[1].length);
  const casePanes=['case','scenes','internet'];
@@ -361,6 +362,7 @@
    window.adminPlayers.mount(byId(tab+'-tab'),type,id);
   }
   if(tab==='reviews')loadReviews(id);
+  if(tab==='caseFeedback')window.adminCaseFeedback?.load();
   if(tab==='answers'){
    byId('answersContent').style.display='none';
    if(id){

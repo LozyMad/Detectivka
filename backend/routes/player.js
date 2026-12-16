@@ -2,6 +2,7 @@ const express = require('express');
 const {cabinet,localMode,SESSION_MS,demoFunnel,guests} = require('../services/playerRuntime');
 const {authenticateToken,adminRequired} = require('../middleware/auth');
 const router = express.Router();
+const caseFeedback = require('../services/caseFeedbackRuntime');
 const COOKIE = 'detectum_account';
 const attempts = new Map();
 const wrap = handler => (req,res,next) => Promise.resolve().then(()=>handler(req,res)).catch(next);
@@ -81,5 +82,7 @@ router.put('/games/:id/readiness',wrap(async(req,res)=>res.json(await guests.set
 router.post('/games/:id/enter',wrap(async(req,res)=>res.json(await cabinet.enter(req.player.id,req.params.id))));
 router.post('/games/:id/control',wrap(async(req,res)=>res.json({game:await cabinet.control(req.player.id,req.params.id,req.body?.action,{confirmed:req.body?.confirmed===true})})));
 router.get('/games/:id/result',wrap(async(req,res)=>res.json(await guests.result(req.player.id,req.params.id))));
+router.get('/games/:id/feedback',wrap(async(req,res)=>res.json(await caseFeedback.status(req.player.id,req.params.id))));
+router.post('/games/:id/feedback',throttle,wrap(async(req,res)=>res.json(await caseFeedback.submit(req.player.id,req.params.id,{comment:'',...req.body}))));
 router.use((error,req,res,next)=>{if(res.headersSent)return next(error);const conflict=error.code==='23505'||String(error.code).startsWith('SQLITE_CONSTRAINT');if(!error.status&&!conflict)console.error('[Player cabinet]',error);res.status(error.status||(conflict?409:500)).json({...((error.code==='ROOM_FINISHED')?{code:error.code}:{}),error:error.status?error.message:conflict?'Эти данные уже используются':'Не удалось выполнить действие. Попробуйте ещё раз'});});
 module.exports=router;

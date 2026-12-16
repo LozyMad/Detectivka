@@ -70,7 +70,7 @@ export function profile(data) {
 
 function historyRow(g) {
   const result = resultState(g);
-  return `<tr><td class="game-name">${escape(g.title)}<small>${escape(g.team_name)} · ${date(g.created_at)}</small><small>${role(g)}</small></td><td data-label="Попытка">${g.is_owner ? g.attempt_number + '/' + (g.max_attempts || '—') : 'Участник'}</td><td data-label="Время игры">${time(g.elapsed_seconds)}</td><td data-label="Гонорар">${g.scoring?.fee ?? g.score ?? '—'}</td><td data-label="Результат"><span class="status ${result.id}">${result.label}</span></td><td><a class="button secondary small" href="${resultPath(g.id)}">${result.id === 'ready' ? 'Посмотреть разбор' : result.id === 'cancelled' ? 'Подробнее' : 'Статус проверки'}</a></td></tr>`;
+  return `<tr><td class="game-name">${escape(g.title)}<small>${escape(g.team_name)} · ${date(g.created_at)}</small><small>${role(g)}</small></td><td data-label="Попытка">${g.is_owner ? g.attempt_number + '/' + (g.max_attempts || '—') : 'Участник'}</td><td data-label="Время игры">${time(g.elapsed_seconds)}</td><td data-label="Гонорар">${g.scoring?.fee ?? g.score ?? '—'}</td><td data-label="Результат"><span class="status ${result.id}">${result.label}</span></td><td><a class="button secondary small" href="${resultPath(g.id)}">${result.id === 'ready' ? 'Посмотреть разбор' : result.id === 'cancelled' ? 'Подробнее' : 'Статус проверки'}</a>${g.game_start_time ? ` <a class="button secondary small history-feedback-link" href="${resultPath(g.id)}#case-feedback">Оценить дело</a>` : ''}</td></tr>`;
 }
 export function renderHistory(document, games) {
   const status = document.getElementById('status-filter')?.value || '',
