@@ -282,3 +282,16 @@ dialog::backdrop { background: #090603d9; backdrop-filter: blur(5px); }
 .welcome.catalog-welcome h1 { max-width: 780px; margin-bottom: 0; font-size: clamp(24px, 3vw, 36px); line-height: 1.35; }
 .welcome.catalog-welcome > .button { margin-top: 24px; margin-bottom: 0; }
 .attempts-remaining { color: var(--muted); font-size: 13px; font-weight: 500; line-height: 1.5; }
+
+
+/* Keep the support shortcut beside the account controls, even on small screens. */
+.header-end { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.header-help { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 44px; padding-inline: 11px; border: 1px solid #715847; border-radius: 999px; color: var(--text); font-size: 12px; font-weight: 700; white-space: nowrap; text-decoration: none; }
+.header-help svg { width: 15px; height: 15px; flex: none; }
+.header-help:hover, .header-help:focus-visible { background: #302219; color: #fff7ed; }
+@media (max-width: 700px) {
+  .header-end { max-width: calc(100% - 112px); gap: 6px; }
+  .header-end #account-nav { max-width: 100%; }
+  .header-help { padding-inline: 8px; gap: 5px; font-size: 11px; }
+  .header-help svg { width: 13px; height: 13px; }
+}
