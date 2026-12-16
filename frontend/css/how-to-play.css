@@ -50,7 +50,7 @@
   background:
     linear-gradient(0deg,#100904eb,transparent 58%),
     linear-gradient(90deg,#1d140f 0%,transparent 34%),
-    url('/assets/home/window-case-cover.svg') center / cover no-repeat;
+    url('/assets/home/window-case-demo.webp') center / cover no-repeat;
 }
 .guide-cover > div { justify-self: end; padding: 20px 30px 24px; text-align: right; }
 .guide-cover span { display: block; color: #f0ad84; }
@@ -93,7 +93,7 @@
 .guide-end p { margin: 12px 0 0; font-size: 15px; }
 @media (max-width: 790px) {
   .guide-hero { grid-template-columns: minmax(0,1fr); min-height: 0; }
-  .guide-cover { min-height: clamp(190px, 50vw, 350px); background: linear-gradient(0deg,#100904d9,transparent 55%), linear-gradient(180deg,#1d140f,#1d140f00 38%), url('/assets/home/window-case-cover.svg') center 53% / cover no-repeat; }
+  .guide-cover { min-height: clamp(190px, 50vw, 350px); background: linear-gradient(0deg,#100904d9,transparent 55%), linear-gradient(180deg,#1d140f,#1d140f00 38%), url('/assets/home/window-case-demo.webp') center / cover no-repeat; }
   .guide-move { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 480px) {

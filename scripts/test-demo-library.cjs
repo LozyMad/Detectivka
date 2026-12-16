@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const {browser,flush,loadPlayer}=require('./test-helpers/browser-runtime.cjs');
 const account={id:'qa-player',username:'Детектив'};
-const demo={id:'window-case',title:'Человек у окна',description:'Демо-дело',cover:'/assets/home/window-case-cover.svg',price:0,duration_seconds:1800,difficulty:2,max_attempts:3,attempts_left:3,owned:true};
+const demo={id:'window-case',title:'Человек у окна',description:'Демо-дело',cover:'/assets/home/window-case-demo.webp',price:0,duration_seconds:2700,difficulty:2,max_attempts:3,attempts_left:3,owned:true};
 
 test('production publishes only the approved existing demo and keeps its actual scenario and content',async()=>{
  const calls=[],module={exports:{}};
@@ -17,7 +17,7 @@ test('production publishes only the approved existing demo and keeps its actual 
  assert.equal(item.values[1],3);
  assert.equal(item.values[2],'Человек у окна');
  assert.equal(item.values[5],0);
- assert.equal(item.values[6],1800);
+ assert.equal(item.values[6],2700);
  assert.equal(item.values[4],demo.cover);
  assert.match(item.sql,/ON CONFLICT\(id\) DO NOTHING/);
  const migration=calls.find(c=>c.sql.includes("SET price=1600 WHERE id='borrowed-time'"));
@@ -81,7 +81,7 @@ test('profile shows the free demo inside a distinct library with a play action',
  assert.match(html,/Готово к расследованию/);
  assert.match(html,/class="panel next-investigation"/);
  assert.match(html,/Создать комнату/);
- assert.match(html,/30 мин/);
+ assert.match(html,/45 мин/);
 });
 
 test('catalog discovers an existing room before creation and opens the same paused run without resuming its timer',async()=>{

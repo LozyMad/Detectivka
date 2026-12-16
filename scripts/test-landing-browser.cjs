@@ -190,8 +190,9 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     assert.equal((await page.request.get(urlPath, { headers:{ Authorization: 'Bearer ' + staff } })).status(),403);
     assert.equal((await page.request.get(urlPath + '?days=90', { headers:{ Authorization: 'Bearer ' + admin } })).status(),400);
     const catalog = await (await page.request.get('/api/player/catalog')).json();
+    assert.equal(catalog.products.find(p => p.id === 'window-case').cover, '/assets/home/window-case-demo.webp');
     assert.deepEqual(catalog.products.map(p => [p.id, p.scenario_id, p.price, p.duration_seconds]), [
-      ['window-case', 3, 0, 1800], ['borrowed-time', 9, 1600, 5400], ['silence', 10, 2000, 7200],
+      ['window-case', 3, 0, 2700], ['borrowed-time', 9, 1600, 5400], ['silence', 10, 2000, 7200],
     ]);
     await page.goto('/?utm_source=vk&utm_medium=social&utm_campaign=trial&utm_term=abc%40example.test');
     await page.click('[data-case=silence]');
@@ -231,6 +232,7 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     assert.equal(profile.games.length, 1);
     const [game] = profile.games;
     assert.equal(game.state, 'pending');
+    assert.equal(game.duration_seconds, 2700);
     assert.equal((await stats()).total.rooms, 1);
     assert.equal((await stats()).total.starts, 0);
     const guest = await newPage(1366,768,1);
