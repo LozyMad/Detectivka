@@ -89,7 +89,9 @@
             if (current !== generation || turn !== revision) return;
             lastWidth = host.clientWidth;
             const base = page.getViewport({ scale: 1 });
-            const width = Math.max(240, Math.min(1400, lastWidth - 32)) * (enlarged ? 1.7 : 1);
+            const paperStyle = window.getComputedStyle(paper);
+            const padding = parseFloat(paperStyle.paddingLeft) + parseFloat(paperStyle.paddingRight);
+            const width = Math.max(1, Math.min(1400, paper.clientWidth - padding)) * (enlarged ? 1.7 : 1);
             const viewport = page.getViewport({ scale: width / base.width });
             const ratio = Math.min(window.devicePixelRatio || 1, 2, 4096 / viewport.width, 8192 / viewport.height);
             canvas.width = Math.floor(viewport.width * ratio); canvas.height = Math.floor(viewport.height * ratio);

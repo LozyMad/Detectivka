@@ -524,3 +524,64 @@ test('leaving a test room returns to the organizer without checking the player a
  assert.equal(b.window.location.href,'/admin');
  assert.equal(b.calls.some(c=>c.url==='/api/player/session'),false);
 });
+
+test('phone cross goes back one level, aborts the pending file and keeps the room session', async () => {
+  const b = game(hanging);
+  b.window.matchMedia = () => ({ matches: true });
+  b.element('applicationOverlay').classList.add('is-open');
+  b.element('applicationOverlay').dataset.previousOverflow = 'auto';
+  b.element('body').style.overflow = 'hidden';
+  const request = b.run("openApplicationFile('/files',{id:'fixture.pdf',type:'application/pdf',name:'Fixture'},0,'fixture-token')");
+  await flush();
+  b.run('handleApplicationClose()');
+  await request;
+  assert.equal(b.element('applicationOverlay').classList.contains('is-open'), true);
+  assert.equal(b.element('applicationFiles').style.display, 'block');
+  assert.equal(b.element('applicationPreview').style.display, 'none');
+  assert.equal(b.element('applicationBackBtn').disabled, true);
+  assert.equal(b.calls[0].options.signal.aborted, true);
+  assert.equal(b.api.stats().active, 0);
+  assert.equal(b.window.gameSession.storage.getItem('token'), 'fixture-token');
+  b.run('handleApplicationClose()');
+  assert.equal(b.element('applicationOverlay').classList.contains('is-open'), false);
+  assert.equal(b.element('body').style.overflow, 'auto');
+});
+
+test('desktop cross closes the whole viewer, while the separate back action retains the file list', () => {
+  const b = game(healthy);
+  b.window.matchMedia = () => ({ matches: false });
+  b.element('applicationOverlay').classList.add('is-open');
+  b.element('applicationBackBtn').disabled = false;
+  b.run('navigateApplicationBack()');
+  assert.equal(b.element('applicationOverlay').classList.contains('is-open'), true);
+  b.element('applicationBackBtn').disabled = false;
+  b.run('handleApplicationClose()');
+  assert.equal(b.element('applicationOverlay').classList.contains('is-open'), false);
+});
+
+test('materials hint survives a reload, resets for another room or player, and does not send requests', () => {
+  const b = game(healthy);
+  b.run('updateMaterialsHint()');
+  assert.equal(b.element('applications-tab').classList.contains('materials-unseen'), true);
+  b.run('acknowledgeMaterialsHint(); updateMaterialsHint()');
+  assert.equal(b.element('applications-tab').classList.contains('materials-unseen'), false);
+  assert.equal(b.values.get('detectum-materials-opened-14-15'), '1');
+  const c = browser(healthy);
+  for (const [key, value] of b.values) c.values.set(key, value);
+  c.load('frontend/js/game-session.js'); c.load('frontend/js/game.js');
+  c.run('updateMaterialsHint()');
+  assert.equal(c.element('applications-tab').classList.contains('materials-unseen'), false);
+  c.run('roomState={room:{id:99}};updateMaterialsHint()');
+  assert.equal(c.element('applications-tab').classList.contains('materials-unseen'), true);
+  c.run("roomState={room:{id:14}};gameStorage.setItem('roomUser',JSON.stringify({id:42,room_id:14}));updateMaterialsHint()");
+  assert.equal(c.element('applications-tab').classList.contains('materials-unseen'), true);
+  assert.equal(b.calls.length + c.calls.length, 0);
+});
+
+test('materials hint stays dismissed during the session when browser storage is unavailable', () => {
+  const b = game(healthy);
+  b.run("roomState={room:{id:14}};gameStorage.getItem=()=>{throw new Error('Unavailable')};gameStorage.setItem=()=>{throw new Error('Unavailable')};updateMaterialsHint()");
+  assert.equal(b.element('applications-tab').classList.contains('materials-unseen'), true);
+  b.run('acknowledgeMaterialsHint();updateMaterialsHint()');
+  assert.equal(b.element('applications-tab').classList.contains('materials-unseen'), false);
+});

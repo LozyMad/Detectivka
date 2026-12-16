@@ -114,6 +114,36 @@ function setScenarioBanner(scenarioId) {
     image.src = `${API_BASE}/scenarios/${encodeURIComponent(scenarioId)}/banner?width=${bannerWidth}`;
 }
 
+// Remember the first intentional visit separately for each player and room.
+const openedMaterials = new Set();
+function materialsHintKey() {
+    let player = null, savedRoom = null;
+    try {
+        player = JSON.parse(gameStorage.getItem('roomUser') || 'null');
+        savedRoom = JSON.parse(gameStorage.getItem('room') || 'null');
+    } catch (_) {}
+    const roomId = roomState?.room?.id || player?.room_id || savedRoom?.id;
+    return roomId ? 'detectum-materials-opened-' + roomId + '-' + (player?.id || 'team') : null;
+}
+
+function updateMaterialsHint() {
+    const button = document.getElementById('applications-tab');
+    if (!button) return;
+    const key = materialsHintKey();
+    let seen = key && openedMaterials.has(key);
+    try { seen = seen || (key && gameStorage.getItem(key) === '1'); } catch (_) {}
+    button.classList[key && !seen ? 'add' : 'remove']('materials-unseen');
+}
+
+function acknowledgeMaterialsHint() {
+    const key = materialsHintKey();
+    if (key) {
+        openedMaterials.add(key);
+        try { gameStorage.setItem(key, '1'); } catch (_) {}
+    }
+    updateMaterialsHint();
+}
+
 function setupMobileGameLayout() {
     const toolbar = document.getElementById('playerMobileToolbar');
     const bottomNav = document.getElementById('playerBottomNav');
@@ -152,6 +182,7 @@ function setupMobileGameLayout() {
         const workspace = isDesktopWorkspace();
         syncWorkspacePanes();
         if (applicationsTab) applicationsTab.hidden = false;
+        updateMaterialsHint();
         // Move the existing controls so timers, active tabs and click handlers stay in sync.
         if (controls && controlsHome) controlsHome.append(controls);
         statHome.prepend(stats);
@@ -1062,6 +1093,7 @@ async function fetchRoomState() {
         if (!res.ok) return false;
         const previousState = roomState?.state;
         roomState = await res.json();
+        updateMaterialsHint();
         roomStateUpdatedAt = performance.now();
         setQuestionsAccess(roomState.questions_access, roomState.state);
         if(roomState.state==='finished'&&!roomState.room?.is_test){window.gameSession.closeRoom();return false;}
@@ -1320,6 +1352,7 @@ function setupTabSwitching() {
         if (applicationsTab && applicationsContent) {
             applicationsTab.addEventListener('click', (e) => {
                 e.preventDefault();
+                acknowledgeMaterialsHint();
                 showPane(applicationsContent);
             });
         }
@@ -1405,6 +1438,28 @@ function renderScenarioText(text, addressId = null) {
     return result + renderPlainText(source.slice(offset));
 }
 
+function applicationUsesCompactControls() {
+    return window.matchMedia?.('(max-width: 767.98px), (max-width: 950px) and (max-height: 500px)')?.matches === true;
+}
+
+function updateApplicationCloseLabel() {
+    const back = document.getElementById('applicationBackBtn');
+    document.getElementById('applicationCloseBtn')?.setAttribute('aria-label',
+        applicationUsesCompactControls() && back && !back.disabled ? 'Назад к файлам' : 'Закрыть материалы');
+}
+
+function navigateApplicationBack() {
+    if (!document.getElementById('applicationBackBtn')?.disabled) {
+        applicationRequestId++;
+        showApplicationFiles();
+    } else closeApplicationFolder();
+}
+
+function handleApplicationClose() {
+    if (applicationUsesCompactControls()) navigateApplicationBack();
+    else closeApplicationFolder();
+}
+
 function clearApplicationPreview() {
     window.gamePdfViewer?.close();
     document.getElementById('applicationPreview').replaceChildren();
@@ -1454,6 +1509,7 @@ function showApplicationFiles() {
     document.getElementById('applicationPreview').style.display = 'none';
     document.getElementById('applicationFiles').style.display = 'block';
     document.getElementById('applicationBackBtn').disabled = true;
+    updateApplicationCloseLabel();
     document.getElementById('applicationTitle').textContent = document.getElementById('applicationOverlay').dataset.title || 'Приложение';
     setApplicationBoardSource(applicationFolderSource, applicationFolderReady);
 }
@@ -1591,6 +1647,7 @@ async function openApplicationFile(base, file, index, token) {
     preview.style.display = 'block';
     document.getElementById('applicationFiles').style.display = 'none';
     document.getElementById('applicationBackBtn').disabled = false;
+    updateApplicationCloseLabel();
     const displayName = displayApplicationFileName(file, index);
     document.getElementById('applicationTitle').textContent = displayName;
     clearApplicationPreview();
@@ -1651,8 +1708,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('applicationBoardBtn')?.addEventListener('click', () =>
         pinApplicationFromButton(document.getElementById('applicationBoardBtn'), applicationBoardSource));
     document.getElementById('applicationZoomBtn')?.addEventListener('click', toggleApplicationImageZoom);
-    document.getElementById('applicationCloseBtn')?.addEventListener('click', closeApplicationFolder);
-    document.getElementById('applicationBackBtn')?.addEventListener('click', () => { applicationRequestId++; showApplicationFiles(); });
+    document.getElementById('applicationCloseBtn')?.addEventListener('click', handleApplicationClose);
+    window.matchMedia?.('(max-width: 767.98px), (max-width: 950px) and (max-height: 500px)')?.addEventListener?.('change', updateApplicationCloseLabel);
+    document.getElementById('applicationBackBtn')?.addEventListener('click', navigateApplicationBack);
     document.getElementById('applicationOverlay')?.addEventListener('click', event => {
         if (event.target.id === 'applicationOverlay') closeApplicationFolder();
     });
