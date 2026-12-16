@@ -86,7 +86,7 @@ test('all demo links work before scripts load and all fragment links target real
   }
   const places = new Set();
   for (const [link] of home.matchAll(/<a\b[^>]*\bdata-demo="[^"]+"[^>]*>/g)) {
-    assert.match(link, /href="\/register\?demo=borrowed-time"/);
+    assert.match(link, /href="\/register\?demo=window-case"/);
     places.add(link.match(/data-demo="([^"]+)"/)[1]);
   }
   for (const key of ['hero','sticky','card','case','together','checkout','start','final']) {
@@ -111,7 +111,7 @@ test('the public guide works without a player session and offers a voluntary vid
   assert.match(server, /app\.get\('\/how-to-play'[^\n]+frontend\/how-to-play\.html/);
   assert.match(guide, /<title>Как играть — Детектум<\/title>/);
   assert.doesNotMatch(guide, /<script\b|\bautoplay\b/);
-  assert.equal((guide.match(/href="\/register\?demo=borrowed-time"/g) || []).length, 2);
+  assert.equal((guide.match(/href="\/register\?demo=window-case"/g) || []).length, 2);
   assert.match(guide, /<video\s+controls\s+playsinline\s+preload="none"/);
   const ids = [...guide.matchAll(/\sid="([^"]+)"/g)].map(([, id]) => id);
   for (const [, target] of guide.matchAll(/(?:href="#|aria-labelledby=")([^"]+)"/g)) {

@@ -48,8 +48,8 @@ function createDemoFunnel({ query, now = Date.now }) {
     if (!key) return false;
     let column = stages.get(event);
     if (event === 'landing_case_open') {
-      if (product === 'borrowed-time') column = 'demo_details_at';
-      if (product === 'silence') column = 'paid_details_at';
+      if (product === 'window-case') column = 'demo_details_at';
+      if (product === 'silence' || product === 'borrowed-time') column = 'paid_details_at';
     }
     if (event === 'landing_demo_click' && placements.has(placement)) column = 'clicked_at';
     if (column === undefined) return false;
@@ -92,7 +92,7 @@ function createDemoFunnel({ query, now = Date.now }) {
     await query(`UPDATE demo_visits SET guest_at=$1
       WHERE guest_at IS NULL AND visited_at >= $2 AND account_id IN (
         SELECT g.account_id FROM player_runs g JOIN rooms r ON r.id=g.room_id AND r.is_test=FALSE
-        WHERE g.room_id=$3 AND g.is_owner=1 AND g.product_id='borrowed-time'
+        WHERE g.room_id=$3 AND g.is_owner=1 AND g.product_id IN ('borrowed-time','window-case')
           AND g.created_at>=demo_visits.visited_at
       )`,
       [new Date(now()).toISOString(), cutoff(), roomId]);
@@ -113,7 +113,7 @@ function createDemoFunnel({ query, now = Date.now }) {
          ) END AS trip_at
        FROM demo_visits v
        LEFT JOIN player_runs g ON g.account_id=v.account_id AND g.is_owner=1
-         AND g.product_id='borrowed-time' AND g.created_at>=v.visited_at
+         AND g.product_id IN ('borrowed-time','window-case') AND g.created_at>=v.visited_at
        LEFT JOIN rooms r ON r.id=g.room_id AND r.is_test=FALSE
        LEFT JOIN player_attempts a ON a.run_id=g.id WHERE v.visited_at >= $1`, [start]);
     return summarize(rows, days, end);

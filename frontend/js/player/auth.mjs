@@ -1,7 +1,7 @@
 import { button, escape, field, formError, password } from './ui.mjs';
 
-export const demoId = 'borrowed-time';
-export const demoProfilePath = '/profile?demo=borrowed-time';
+export const demoId = 'window-case';
+export const demoProfilePath = '/profile?demo=window-case';
 
 export function authLinks(demo, attribution) {
   const suffix = demo ? '?demo=' + demoId : '';
@@ -19,9 +19,9 @@ function formContent(kind, demo, links, localMode) {
   switch (kind) {
     case 'register':
       return {
-        title: demo ? 'Играть в «Время взаймы» бесплатно' : 'Создать аккаунт',
+        title: demo ? 'Играть в дело «Человек у окна» бесплатно' : 'Создать аккаунт',
         note: demo
-          ? 'После регистрации демо «Время взаймы» появится в вашей библиотеке бесплатно.'
+          ? 'После регистрации демо «Человек у окна» появится в вашей библиотеке бесплатно.'
           : 'Библиотека дел и история прохождений в одном месте.',
         fields:
           field(
@@ -45,7 +45,7 @@ function formContent(kind, demo, links, localMode) {
       return {
         title: 'С возвращением',
         note: demo
-          ? 'Войдите, чтобы открыть бесплатное дело «Время взаймы».'
+          ? 'Войдите, чтобы открыть бесплатное дело «Человек у окна».'
           : 'Войдите в свой кабинет, чтобы продолжить расследование.',
         fields:
           field('Email', 'email', 'email', '', 'required autocomplete="email"') +

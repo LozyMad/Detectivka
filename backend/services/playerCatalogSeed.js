@@ -9,11 +9,17 @@ async function seedCatalog(){
   const upsert=async p=>query(`INSERT INTO player_products (id,scenario_id,title,description,cover,price,duration_seconds,difficulty,max_attempts,published,rubric,solution) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,1,$10,$11) ON CONFLICT(id) DO NOTHING`,p);
   const main=rows.find(s=>s.name==='Ставка на молчание');
   if(main)await upsert(['silence',main.id,main.name,'Журналистка Вероника Гронская найдена мёртвой. Милиция уверена: это самоубийство. Её расследование осталось незавершённым.','/assets/landing/silence-case-cover-v1.webp',2000,7200,3,3,null,null]);
-  const publicDemo=rows.find(s=>s.name.trim().toLocaleLowerCase('ru')==='время взаймы');
+  const borrowedTime=rows.find(s=>s.name.trim().toLocaleLowerCase('ru')==='время взаймы');
   const demoDescription='Этим вечером вам позвонил человек, о гибели которого вы сегодня прочитали в газете. Его помощник исчез, а фургон сгорел. Выясните, что произошло.';
-  if(publicDemo){
-    await upsert(['borrowed-time',publicDemo.id,'Время взаймы',demoDescription,'/assets/landing/borrowed-time-case-cover-v1.webp',0,5400,2,3,null,null]);
+  if(borrowedTime){
+    await upsert(['borrowed-time',borrowedTime.id,'Время взаймы',demoDescription,'/assets/landing/borrowed-time-case-cover-v1.webp',0,5400,2,3,null,null]);
     await query('UPDATE player_products SET description=$1 WHERE id=$2 AND description=$3',[demoDescription,'borrowed-time','Часовщик читает в газете о собственной гибели. Сам он жив, но его помощник исчез, а фургон сгорел. Выясните, что произошло.']);
+  }
+  const windows=rows.filter(s=>s.name.trim().toLocaleLowerCase('ru')==='человек у окна');
+  if(windows.length===1){
+    await upsert(['window-case',windows[0].id,'Человек у окна','Марта Левицкая заметила мужчину в окне заброшенного общежития напротив своего дома. Выясните, кто он и зачем туда пришёл.','/assets/home/window-case-cover.svg',0,1800,2,3,null,null]);
+    // Switch the old offer only if the replacement is published and playable.
+    await query("UPDATE player_products SET price=1600 WHERE id='borrowed-time' AND price=0 AND EXISTS (SELECT 1 FROM player_products WHERE id='window-case' AND scenario_id=$1 AND published=1 AND price=0)",[windows[0].id]);
   }
   await query("UPDATE player_products SET duration_seconds=7200 WHERE id='first-case' AND duration_seconds=1800");
   if(process.env.PLAYER_LOCAL_MODE!=='1'||process.env.NODE_ENV==='production')return;

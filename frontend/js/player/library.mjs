@@ -62,7 +62,7 @@ export function caseDetails(p, games, account) {
       '. Попытка используется при завершении запущенного расследования.</p>' +
       offer;
   } else
-    offer = `<p class="price">${p.price === 0 ? 'Бесплатно' : money(p.price) + ' за команду'}</p>${p.price > 0 ? '<p class="notice">Онлайн-оплата пока недоступна. Начните знакомство с бесплатного дела.</p><a class="button secondary" href="/profile?demo=borrowed-time">Открыть бесплатное дело</a>' : button(account ? 'Добавить в библиотеку' : 'Войти и выбрать дело', 'checkout', p.id)}`;
+    offer = `<p class="price">${p.price === 0 ? 'Бесплатно' : money(p.price) + ' за команду'}</p>${p.price > 0 ? '<p class="notice">Онлайн-оплата пока недоступна. Начните знакомство с бесплатного дела.</p><a class="button secondary" href="/profile?demo=window-case">Открыть бесплатное дело</a>' : button(account ? 'Добавить в библиотеку' : 'Войти и выбрать дело', 'checkout', p.id)}`;
   return `<div class="case-details-layout">${cover(p, 'dialog-poster')}<div><p class="case-meta">${minutes(p.duration_seconds)} · Сложность ${p.difficulty} из 5 · Для команды</p><p>${escape(p.description)}</p><p class="muted">Гонорар — игровой результат до ${p.max_fee ?? 2000}. На него влияют ответы и количество поездок. Это не денежная выплата.</p>${offer}</div></div>`;
 }
 export function checkout(item, isBundle, localMode) {

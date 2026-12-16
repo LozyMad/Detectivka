@@ -18,7 +18,7 @@ export function startPlayer(window) {
   const dialog = document.getElementById('player-dialog');
   const nav = document.getElementById('account-nav');
   const params = new URLSearchParams(location.search);
-  const demoRequested = params.get('demo') === demoId;
+  const demoRequested = [demoId, 'borrowed-time'].includes(params.get('demo'));
   const links = authLinks(demoRequested, window.demoAttribution);
   const route = location.pathname;
   const authRoute = {

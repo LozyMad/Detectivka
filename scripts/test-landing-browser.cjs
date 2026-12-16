@@ -38,7 +38,7 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
   const { url, admin, staff } = await landingServer(t);
   const browser = process.env.BROWSER_CHANNEL === 'webkit'
     ? await webkit.launch()
-    : await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined });
+    : await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined, executablePath: process.env.BROWSER_EXECUTABLE || undefined });
   t.after(() => browser.close());
   const errors = [];
   const newPage = async (width, height, dpr, options = {}) => {
@@ -93,12 +93,12 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
       await page.goto('/#demo');
       await page.waitForSelector('.mobile-cta', {state:'hidden'});
       assert.ok(await inView(page, '[data-demo=card]'), 'Card CTA must be visible after #demo');
-      await page.click('[data-case=borrowed-time]');
+      await page.click('[data-case=window-case]');
       await page.waitForSelector('dialog[open] [data-demo=case]');
       if (width <= 720) assert.equal(await page.locator('dialog[open] img').getAttribute('src'), null);
       else await page.locator('dialog[open] img').evaluate(img => img.decode());
       await page.keyboard.press('Escape');
-      await page.waitForFunction(() => document.activeElement.matches('[data-case=borrowed-time]'));
+      await page.waitForFunction(() => document.activeElement.matches('[data-case=window-case]'));
       await page.click('[data-case=silence]');
       await page.waitForSelector('dialog[open] [data-demo=checkout]');
       await page.click('dialog[open] .dialog-close');
@@ -123,7 +123,7 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     await page.goto('/');
     assert.ok(await page.locator('.header nav').isVisible());
     assert.equal(await page.locator('[data-case]:visible').count(), 0);
-    assert.equal(await page.locator('[data-demo=card]').getAttribute('href'), '/register?demo=borrowed-time');
+    assert.equal(await page.locator('[data-demo=card]').getAttribute('href'), '/register?demo=window-case');
     await page.close();
   });
 
@@ -135,14 +135,14 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
       await blocked;
       await route.fulfill({ status: 503, json: { error: 'Временно недоступно' } });
     }, {times: 1});
-    await page.goto('/register?demo=borrowed-time', {waitUntil:'domcontentloaded'});
+    await page.goto('/register?demo=window-case', {waitUntil:'domcontentloaded'});
     await page.getByText('Открываем регистрацию…').waitFor();
-    assert.match(await page.getAttribute('#account-nav a','href'), /demo=borrowed-time/);
+    assert.match(await page.getAttribute('#account-nav a','href'), /demo=window-case/);
     sendError();
     await page.getByText('Не удалось открыть регистрацию').waitFor();
     await page.click('#retry-load');
     await page.waitForSelector('[data-form=register]');
-    assert.match(await page.textContent('h1'),/Время взаймы/);
+    assert.match(await page.textContent('h1'),/Человек у окна/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     await page.close();
   });
@@ -150,10 +150,10 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
   await t.test('failure to load a player module offers a reload without losing the demo', async () => {
     const page = await newPage(390,844,2);
     await page.route('**/player/rooms.mjs',route=>route.abort(),{times:1});
-    await page.goto('/register?demo=borrowed-time');
+    await page.goto('/register?demo=window-case');
     await page.click('#reload-player');
     await page.waitForSelector('[data-form=register]');
-    assert.match(await page.textContent('h1'),/Время взаймы/);
+    assert.match(await page.textContent('h1'),/Человек у окна/);
     await page.close();
   });
 
@@ -173,7 +173,7 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     await page.goto('/?utm_source=vk');
     await page.click('[data-demo=hero]');
     await page.waitForSelector('[data-form=register]');
-    assert.equal(new URL(page.url()).search,'?demo=borrowed-time');
+    assert.equal(new URL(page.url()).search,'?demo=window-case');
     assert.deepEqual(seen,['landing_view']);
     await page.close();
   });
@@ -189,10 +189,14 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     assert.equal((await page.request.get(urlPath)).status(), 401);
     assert.equal((await page.request.get(urlPath, { headers:{ Authorization: 'Bearer ' + staff } })).status(),403);
     assert.equal((await page.request.get(urlPath + '?days=90', { headers:{ Authorization: 'Bearer ' + admin } })).status(),400);
+    const catalog = await (await page.request.get('/api/player/catalog')).json();
+    assert.deepEqual(catalog.products.map(p => [p.id, p.scenario_id, p.price, p.duration_seconds]), [
+      ['window-case', 3, 0, 1800], ['borrowed-time', 9, 1600, 5400], ['silence', 10, 2000, 7200],
+    ]);
     await page.goto('/?utm_source=vk&utm_medium=social&utm_campaign=trial&utm_term=abc%40example.test');
     await page.click('[data-case=silence]');
     await page.keyboard.press('Escape');
-    await page.click('[data-case=borrowed-time]');
+    await page.click('[data-case=window-case]');
     await page.keyboard.press('Escape');
     await page.click('[data-demo=hero]');
     await page.waitForSelector('[data-form=register]');
@@ -202,7 +206,7 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     assert.equal(new URL(page.url()).searchParams.has('utm_term'), false);
     await page.click('#account-nav a');
     await page.waitForSelector('[data-form=login]');
-    assert.equal(new URL(page.url()).searchParams.get('demo'), 'borrowed-time');
+    assert.equal(new URL(page.url()).searchParams.get('demo'), 'window-case');
     await page.click('.auth-links a[href^="/register"]');
     await page.waitForSelector('[data-form=register]');
     for (const [name,value] of Object.entries({
@@ -216,7 +220,7 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     assert.equal((await stats()).total.starts, 0);
     await page.click('.next-investigation [data-action=new-game]');
     await page.waitForSelector('[data-form=new-game]');
-    assert.equal(await page.inputValue('[name=product_id]:checked'), 'borrowed-time');
+    assert.equal(await page.inputValue('[name=product_id]:checked'), 'window-case');
     await page.fill('[name=team_name]','Команда проверки');
     const created = page.waitForResponse(r => r.url().endsWith('/api/player/games'));
     await page.click('[data-form=new-game] [type=submit]');
@@ -237,7 +241,7 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
       const result = await page.request.post(control, { data: { action } });
       assert.equal(result.status(), 200);
     }
-    await page.goto('/register?demo=borrowed-time');
+    await page.goto('/register?demo=window-case');
     await page.waitForSelector('.active-game [data-action=enter]');
     const report = await stats();
     for (const key of ['visits','demo_clicks','demo_details','paid_details','registration_views','registrations','rooms','guests','starts']) {

@@ -39,7 +39,7 @@ test('first touch survives retries, late delivery and a switch to login', async 
   await event('landing_view', {visit:{...visit, campaign:{utm_source:'other'}}});
   await event('landing_demo_click', {placement:'hero'});
   await event('landing_case_open', {product:'silence'});
-  await event('landing_case_open', {product:'borrowed-time'});
+  await event('landing_case_open', {product:'window-case'});
   await event('register_view');
   await funnel.identify(visit, 'owner', 'login');
   await funnel.identify(visit, 'other', 'register');

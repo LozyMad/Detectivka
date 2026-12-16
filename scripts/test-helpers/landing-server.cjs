@@ -24,6 +24,8 @@ async function serve() {
   await database.query("INSERT INTO scenarios (id,name,created_by) VALUES (9,'Время взаймы',1)");
   await database.query("INSERT INTO questions (scenario_id,question_text) VALUES (9,'Вопрос для проверки')");
   await database.query("INSERT INTO scenarios (id,name,created_by) VALUES (10,'Ставка на молчание',1)");
+  await database.query("INSERT INTO scenarios (id,name,created_by) VALUES (3,'Человек у окна',1)");
+  await database.query("INSERT INTO questions (scenario_id,question_text) VALUES (3,'Вопрос для проверки')");
   await require('../../backend/services/playerCatalogSeed').seedCatalog();
 
   const app = express();

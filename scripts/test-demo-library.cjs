@@ -4,25 +4,28 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const {browser,flush,loadPlayer}=require('./test-helpers/browser-runtime.cjs');
 const account={id:'qa-player',username:'Детектив'};
-const demo={id:'borrowed-time',title:'Время взаймы',description:'Демо-дело',cover:'/assets/landing/borrowed-time-case-cover-v1.webp',price:0,duration_seconds:5400,difficulty:2,max_attempts:3,attempts_left:3,owned:true};
+const demo={id:'window-case',title:'Человек у окна',description:'Демо-дело',cover:'/assets/home/window-case-cover.svg',price:0,duration_seconds:1800,difficulty:2,max_attempts:3,attempts_left:3,owned:true};
 
 test('production publishes only the approved existing demo and keeps its actual scenario and content',async()=>{
  const calls=[],module={exports:{}};
- const query=async(sql,values=[])=>{calls.push({sql,values});return {rows:sql.startsWith('SELECT id,name')?[{id:9,name:'Время Взаймы',created_by:1},{id:6,name:'Ставка на молчание',created_by:1},{id:22,name:'Другой черновик',created_by:1}]:[]};};
+ const query=async(sql,values=[])=>{calls.push({sql,values});return {rows:sql.startsWith('SELECT id,name')?[{id:9,name:'Время Взаймы',created_by:1},{id:6,name:'Ставка на молчание',created_by:1},{id:22,name:'Другой черновик',created_by:1},{id:3,name:'Человек у окна',created_by:1}]:[]};};
  vm.runInNewContext(fs.readFileSync('backend/services/playerCatalogSeed.js','utf8'),{module,process:{env:{NODE_ENV:'production',PLAYER_LOCAL_MODE:'1'}},require:name=>{if(name==='../config/database')return {query};const throwIfUsed=()=>{throw Error('Scenario content must stay unchanged');};return {create:throwIfUsed,getByScenario:throwIfUsed};}});
  await module.exports.seedCatalog();
  const inserts=calls.filter(c=>c.sql.startsWith('INSERT'));
- assert.equal(inserts.length,2);
- const item=inserts.find(c=>c.values[0]==='borrowed-time');
- assert.equal(item.values[1],9);
- assert.equal(item.values[2],'Время взаймы');
+ assert.equal(inserts.length,3);
+ const item=inserts.find(c=>c.values[0]==='window-case');
+ assert.equal(item.values[1],3);
+ assert.equal(item.values[2],'Человек у окна');
  assert.equal(item.values[5],0);
- assert.equal(item.values[6],5400);
+ assert.equal(item.values[6],1800);
  assert.equal(item.values[4],demo.cover);
  assert.match(item.sql,/ON CONFLICT\(id\) DO NOTHING/);
+ const migration=calls.find(c=>c.sql.includes("SET price=1600 WHERE id='borrowed-time'"));
+ assert.match(migration.sql,/published=1 AND price=0/);
+ assert.equal(migration.values[0],3);
 });
 
-async function playerPage(route,loggedIn=false){
+async function playerPage(route,loggedIn=false,slug='window-case'){
  const profile={account,products:[demo],bundles:[],games:[],orders:[],local_mode:false,stats:{rank:0,total_players:1,played:0,purchased:0,rating:0}};
  const b=browser(call=>{
   if(call.url.endsWith('/session'))return new Response(JSON.stringify(loggedIn?{account}:{error:'Войдите'}),{status:loggedIn?200:401});
@@ -30,7 +33,7 @@ async function playerPage(route,loggedIn=false){
   if(call.url.endsWith('/register')||call.url.endsWith('/login'))return new Response(JSON.stringify({account}));
   throw Error('Unexpected request '+call.url);
  });
- Object.assign(b.window.location,{pathname:route,search:'?demo=borrowed-time',hash:'',replace(value){this.href=value;}});
+ Object.assign(b.window.location,{pathname:route,search:'?demo='+slug,hash:'',replace(value){this.href=value;}});
  b.sandbox.location=b.window.location;
  b.sandbox.FormData=class{constructor(form){return new Map(Object.entries(form.values));}};
  await loadPlayer(b);
@@ -40,16 +43,22 @@ async function playerPage(route,loggedIn=false){
 test('guest sees free demo registration and can switch to login without losing the chosen case',async()=>{
  const b=await playerPage('/register');await flush();
  const html=b.element('content').innerHTML;
- assert.match(html,/Играть в «Время взаймы» бесплатно/);
+ assert.match(html,/Играть в дело «Человек у окна» бесплатно/);
  assert.match(html,/После регистрации.*в вашей библиотеке бесплатно/);
- assert.match(html,/\/account-login\?demo=borrowed-time/);
+ assert.match(html,/\/account-login\?demo=window-case/);
  assert.equal(b.window.location.href,'');
+});
+
+test('old campaign URLs still open the new demo',async()=>{
+ const b=await playerPage('/register',false,'borrowed-time');await flush();
+ assert.match(b.element('content').innerHTML,/«Человек у окна»/);
+ assert.match(b.element('content').innerHTML,/demo=window-case/);
 });
 
 test('logged in player goes straight from the demo CTA to the library',async()=>{
  for(const route of ['/register','/account-login']){
   const b=await playerPage(route,true);await flush();
-  assert.equal(b.window.location.href,'/profile?demo=borrowed-time');
+  assert.equal(b.window.location.href,'/profile?demo=window-case');
   assert.equal(b.calls.filter(c=>c.url.endsWith('/register')||c.url.endsWith('/login')).length,0);
  }
 });
@@ -60,7 +69,7 @@ test('successful registration and login both land in the demo library without cr
   const submit={disabled:false},message={innerHTML:''};
   const form={dataset:{form:kind},values:{username:'Детектив',email:'qa@example.test',password:'qa-password',confirm_password:'qa-password'},elements:{accept_terms:{checked:true}},querySelector:selector=>selector==='[type=submit]'?submit:message};
   b.document.emit('submit',{target:form,preventDefault(){}});await flush();
-  assert.equal(b.window.location.href,'/profile?demo=borrowed-time');
+  assert.equal(b.window.location.href,'/profile?demo=window-case');
   assert.equal(b.calls.filter(c=>c.url.includes('/games')).length,0);
  }
 });
@@ -72,7 +81,7 @@ test('profile shows the free demo inside a distinct library with a play action',
  assert.match(html,/Готово к расследованию/);
  assert.match(html,/class="panel next-investigation"/);
  assert.match(html,/Создать комнату/);
- assert.match(html,/90 мин/);
+ assert.match(html,/30 мин/);
 });
 
 test('catalog discovers an existing room before creation and opens the same paused run without resuming its timer',async()=>{
