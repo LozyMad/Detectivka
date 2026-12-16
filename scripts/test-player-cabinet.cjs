@@ -24,7 +24,7 @@ async function fixture(t,localMode=true){
  const seed=(id,scenario,price,rubric)=>query(`INSERT INTO player_products (id,scenario_id,title,description,cover,price,duration_seconds,difficulty,max_attempts,rubric,solution) VALUES ($1,$2,$1,'Description','/cover.webp',$3,7200,1,3,$4,'Solution')`,[id,scenario,price,rubric]);
  await seed('demo',1,0,JSON.stringify([{question_id:1,answers:['Анна Лебедева']}]));await seed('paid',2,2000,null);
  t.after(()=>new Promise(resolve=>db.close(resolve)));
- const registration=(email='detective@example.test')=>({username:'Детектив',email,password:'secret-password',confirm_password:'secret-password',accept_terms:true});
+ const registration=(email='detective@example.test')=>({username:'Детектив',email,password:'secret-password',confirm_password:'secret-password',phone:'+12025550101',accept_terms:true});
  const account=await store.register(registration());
  const start=(extra={})=>store.start(account.account.id,{product_id:'demo',team_name:'Команда',team_password:'team-secret',request_key:randomUUID(),...extra});
  // These fixtures exercise answers after the standard 15-minute investigation period.
@@ -86,6 +86,19 @@ test('new and existing accounts receive the free demo in their library without a
  const run=await f.store.start(fresh.account.id,{product_id:'borrowed-time',team_name:'Демо-команда',request_key:randomUUID()});
  const room=await f.roomSync(run.room_id);assert.equal(room.state,'pending');assert.equal(room.duration_seconds,5400);
 });
+test('registration requires a valid phone, stores it privately, and preserves login for legacy accounts', async t=>{
+ const f=await fixture(t);const email='phone@example.test';const base=f.registration(email);
+ for(const phone of [undefined, '', {}, '+111', 'не телефон', '+7 000-00-00', '++12025550101'])
+   await rejected(f.store.register({...base,phone}),400);
+ assert.equal((await f.query('SELECT id FROM player_accounts WHERE email=$1',[email])).rows.length,0);
+ const {account,token}=await f.store.register({...base,phone:'8 (999) 000-12-34'});
+ assert.deepEqual((await f.query('SELECT phone FROM player_account_phones WHERE account_id=$1',[account.id])).rows,[{phone:'+79990001234'}]);
+ assert.equal(Object.hasOwn(account,'phone'),false);
+ assert.equal(Object.hasOwn(await f.store.authenticate(token),'phone'),false);
+ await f.query('DELETE FROM player_account_phones WHERE account_id=$1',[f.account.account.id]);
+ assert.equal((await f.store.login(f.registration())).account.id,f.account.account.id);
+});
+
 test('registration validates agreement, confirmation, Unicode password length and unique normalized email',async t=>{const f=await fixture(t);await rejected(f.store.register({...f.registration('other@test.ru'),accept_terms:false}),400);await rejected(f.store.register({...f.registration('other@test.ru'),confirm_password:'different'}),400);await rejected(f.store.register({...f.registration('other@test.ru'),password:'я'.repeat(40),confirm_password:'я'.repeat(40)}),400);await rejected(f.store.register(f.registration('DETECTIVE@EXAMPLE.TEST')),409);const row=(await f.query('SELECT * FROM player_accounts')).rows[0];assert.notEqual(row.password_hash,'secret-password');assert.equal(f.account.account.password_hash,undefined);assert.equal((await f.store.authenticate(f.account.token)).email,'detective@example.test');});
 test('login, logout and expiration enforce sessions',async t=>{const f=await fixture(t);await rejected(f.store.login({email:'detective@example.test',password:'wrong'}),401);const login=await f.store.login({email:' DETECTIVE@EXAMPLE.TEST ',password:'secret-password'});assert.equal((await f.store.authenticate(login.token)).id,f.account.account.id);await f.store.logout(login.token);await rejected(f.store.authenticate(login.token),401);await f.query("UPDATE player_login_sessions SET expires_at='2000-01-01'");await rejected(f.store.authenticate(f.account.token),401);});
 test('password change requires current password and revokes old sessions',async t=>{const f=await fixture(t);await rejected(f.store.updateAccount(f.account.account.id,{username:'Новое имя',email:'new@test.ru',current_password:'wrong'}),400);const updated=await f.store.updateAccount(f.account.account.id,{username:'Новое имя',email:'new@test.ru',current_password:'secret-password',new_password:'next-password',confirm_password:'next-password'});await rejected(f.store.authenticate(f.account.token),401);assert.equal((await f.store.authenticate(updated.token)).email,'new@test.ru');await rejected(f.store.login({email:'new@test.ru',password:'secret-password'}),401);});

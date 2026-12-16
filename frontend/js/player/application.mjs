@@ -1,5 +1,5 @@
 import { showCaseFeedback } from './case-feedback.mjs?v=cabinet-feedback2';
-import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs';
+import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=mandatory-phone1';
 import { bundles, caseDetails, catalog, checkout, renderCatalog } from './library.mjs';
 import { profile, renderHistory, historyPage, accountPage } from './profile.mjs?v=cabinet-feedback2';
 import { markResultRead, resultNotice, resultPath } from './cabinet.mjs';

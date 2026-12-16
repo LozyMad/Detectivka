@@ -11,6 +11,17 @@ const emailValue = value => typeof value === 'string' ? value.trim().toLowerCase
 function validPassword(value) { if (typeof value !== 'string' || value.length < 8 || value.length > 72) fail(400, 'Пароль должен содержать от 8 до 72 символов'); if (Buffer.byteLength(value,'utf8') > 72) fail(400, 'Пароль слишком длинный: используйте не больше 72 байт'); }
 function validName(value) { if (typeof value !== 'string' || value.trim().length < 2 || value.trim().length > 40) fail(400, 'Имя должно содержать от 2 до 40 символов'); return value.trim(); }
 function validEmail(value) { const email = emailValue(value); if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Укажите корректный email'); return email; }
+function validPhone(value) {
+  if (typeof value !== 'string' || !value.trim()) fail(400, 'Укажите номер телефона');
+  const input = value.trim();
+  if (input.length > 40 || !/^\+?[0-9() .\u00a0\u202f-]+$/.test(input)) fail(400, 'Укажите корректный номер телефона с кодом страны');
+  let number = input.replace(/[() .\u00a0\u202f-]/g, '');
+  if (/^[78]\d{10}$/.test(number)) number = '+7' + number.slice(1);
+  else if (/^\d{10}$/.test(number)) number = '+7' + number;
+  if (!/^\+[1-9]\d{7,14}$/.test(number) || (number.startsWith('+7') && number.length !== 12))
+    fail(400, 'Укажите корректный номер телефона с кодом страны');
+  return number;
+}
 const publicAccount = account => ({ id: account.id, username: account.username, email: account.email, created_at: account.created_at });
 
 function createPlayerCabinet({ query, transaction, localMode = false, postgres = false, roomSync, remainingSeconds, findTeams, aiGrader }) {
@@ -25,6 +36,7 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
   async function init() {
     const statements = [
       `CREATE TABLE IF NOT EXISTS player_accounts (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, username TEXT NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+      `CREATE TABLE IF NOT EXISTS player_account_phones (account_id TEXT PRIMARY KEY REFERENCES player_accounts(id) ON DELETE CASCADE, phone TEXT NOT NULL)`,
       `CREATE TABLE IF NOT EXISTS player_login_sessions (token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES player_accounts(id), expires_at TEXT NOT NULL)`,
       `CREATE TABLE IF NOT EXISTS player_password_resets (token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES player_accounts(id), expires_at TEXT NOT NULL)`,
       `CREATE TABLE IF NOT EXISTS player_products (id TEXT PRIMARY KEY, scenario_id INTEGER NOT NULL REFERENCES scenarios(id), title TEXT NOT NULL, description TEXT NOT NULL, cover TEXT NOT NULL, price INTEGER NOT NULL CHECK(price >= 0), duration_seconds INTEGER NOT NULL CHECK(duration_seconds > 0), difficulty INTEGER NOT NULL, max_attempts INTEGER NOT NULL, published INTEGER NOT NULL DEFAULT 1, rubric TEXT, solution TEXT)`,
@@ -46,11 +58,13 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
     const username = validName(body.username); const email = validEmail(body.email); validPassword(body.password);
     if (body.password !== body.confirm_password) fail(400, 'Пароли не совпадают');
     if (body.accept_terms !== true) fail(400, 'Примите условия использования');
+    const phone = validPhone(body.phone);
     const passwordHash = await bcrypt.hash(body.password, 12);
     return transaction(async q => {
       if (await one(q, 'SELECT id FROM player_accounts WHERE email=$1', [email])) fail(409, 'Аккаунт с этим email уже существует');
       const account = {id: uuid(), email, username, created_at: now()};
       await q('INSERT INTO player_accounts (id,email,username,password_hash,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$5)', [account.id,email,username,passwordHash,account.created_at]);
+      await q('INSERT INTO player_account_phones (account_id,phone) VALUES ($1,$2)', [account.id,phone]);
       return { account, token: await insertSession(q, account.id) };
     });
   }

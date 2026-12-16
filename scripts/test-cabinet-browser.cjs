@@ -27,7 +27,7 @@ test('cabinet in a real browser with an isolated database', { timeout: 240000 },
       throw Error('Test server failed');
     }),
   ]);
-  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' });
+  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || (process.env.BROWSER_EXECUTABLE ? undefined : 'chrome'), executablePath: process.env.BROWSER_EXECUTABLE || undefined });
   t.after(() => browser.close());
   const context = await browser.newContext({
     baseURL: url,
@@ -48,6 +48,7 @@ test('cabinet in a real browser with an isolated database', { timeout: 240000 },
         email,
         password: 'trial-password',
         confirm_password: 'trial-password',
+        phone: '+12025550101',
         accept_terms: true,
       },
     });

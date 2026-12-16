@@ -32,6 +32,13 @@ function formContent(kind, demo, links, localMode) {
             'required minlength="2" maxlength="40" autocomplete="nickname"',
           ) +
           field('Email', 'email', 'email', '', 'required maxlength="254" autocomplete="email"') +
+          field(
+            'Номер телефона',
+            'phone',
+            'tel',
+            '',
+            'required minlength="8" maxlength="40" autocomplete="tel" placeholder="+7 (___) ___-__-__"',
+          ) +
           password('Пароль', 'password') +
           password('Повторите пароль', 'confirm_password') +
           `<label class="check"><input type="checkbox" name="accept_terms" required>

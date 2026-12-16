@@ -234,7 +234,14 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     for (const [name,value] of Object.entries({
       username:'Детектив', email:'tester@example.test', password:'trial-password', confirm_password:'trial-password',
     })) await page.fill('[name=' + name + ']', value);
+    const phone = page.getByRole('textbox', { name: 'Номер телефона' });
+    assert.equal(await phone.getAttribute('type'), 'tel');
+    assert.equal(await phone.getAttribute('autocomplete'), 'tel');
+    assert.notEqual(await phone.getAttribute('required'), null);
     await page.check('[name=accept_terms]');
+    await page.click('[data-form=register] [type=submit]');
+    assert.equal(await phone.evaluate(el => el.validity.valueMissing), true);
+    await phone.fill('+12025550101');
     await page.click('[type=submit]');
     await page.waitForSelector('.next-investigation [data-action=new-game]');
     assert.equal(new URL(page.url()).hash, '');
