@@ -438,9 +438,19 @@ html:root body.desktop-workspace.board-open :is(.board-timer,.board-tools) { fle
     .game-pdf-toolbar button:last-child { margin-left: auto; }
     .game-pdf-toolbar span { min-width: 40px; white-space: nowrap; }
     .game-pdf-paper { padding: 4px max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left)); }
-    html:root body.game-container #applications-tab.materials-unseen { color: var(--work-accent) !important; border-color: var(--work-accent) !important; animation: materials-attention 1.8s ease-in-out infinite; }
+    html:root body.game-container #applications-tab.materials-unseen::after {
+        content: ''; position: absolute; inset: 5px 3px; border: 2px solid var(--work-accent);
+        border-radius: 9px; background: #e8ad7c12; pointer-events: none; opacity: 0;
+        animation: materials-attention 1.6s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        html:root body.game-container #applications-tab.materials-unseen::after {
+            inset: 7px 8px auto auto; width: 6px; height: 6px; border: 0;
+            border-radius: 50%; background: var(--work-accent); opacity: 1;
+        }
+    }
 }
 @keyframes materials-attention {
-    0%, 100% { background-color: #e8ad7c08; box-shadow: inset 0 0 0 1px #e8ad7c33; }
-    50% { background-color: #e8ad7c30; box-shadow: inset 0 0 0 2px #e8ad7c99; }
+    0%, 100% { opacity: 0; }
+    50% { opacity: 1; }
 }
