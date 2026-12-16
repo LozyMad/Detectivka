@@ -1,7 +1,7 @@
 'use strict';
 const {configured, freezeScenarioRubric} = require('./scenarioAiGrading');
 const {TABLE:windowAiTable,createWindowCaseCalibration} = require('./windowCaseCalibration');
-const {VERSION:WINDOW_CASE_VERSION} = require('./windowCaseGrading');
+const {VERSION:WINDOW_CASE_VERSION,playerFacingAnswer} = require('./windowCaseGrading');
 const FORMULA_VERSION=2, DEFAULT_MAX_FEE=2000, DEFAULT_STANDARD_TRIPS=20;
 const fail=(status,message)=>{const e=new Error(message);e.status=status;throw e;};
 const now=()=>new Date().toISOString();
@@ -194,7 +194,7 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
     const f=await one(query,'SELECT * FROM player_room_scoring WHERE room_id=$1',[roomId]);if(!f)return null;
     const qs=JSON.parse(f.questions),published=f.published_grades?JSON.parse(f.published_grades):[];const answerMap=new Map(published.length?(await savedAnswers(query,f)).map(a=>[Number(a.question_id),a.answer_text]):[]);
     const calculation=f.points==null||f.trips==null?null:calculateFee({points:Number(f.points),max_points:Number(f.max_points),trips:Number(f.trips),max_fee:Number(f.max_fee),standard_trips:Number(f.standard_trips),formula_version:Number(f.formula_version)||1});
-    return {formula_version:f.formula_version,legacy:f.formula_version===0,review_status:f.review_status,ai_review:await aiReviews.summary(roomId),revision:f.revision,points:f.points,max_points:f.max_points,trips:f.trips,max_fee:f.max_fee,standard_trips:f.standard_trips,fee:f.fee,quality:calculation?.quality??null,trip_factor:calculation?.trip_factor??null,rating_points:f.fee==null?null:(f.rating_points??calculation?.rating_points??Math.round(Number(f.fee)/Number(f.max_fee)*2000)),reviewed_at:f.reviewed_at,grades:published.map(g=>({question_id:g.question_id,question_text:qs.find(q=>Number(q.id)===g.question_id)?.question_text||'Вопрос',grade:g.grade,comment:g.comment,answer_text:answerMap.get(Number(g.question_id))||'',correct_answer:qs.find(q=>Number(q.id)===Number(g.question_id))?.ai_rule?.answer||qs.find(q=>Number(q.id)===Number(g.question_id))?.auto_answers?.[0]||null}))};
+    return {formula_version:f.formula_version,legacy:f.formula_version===0,review_status:f.review_status,ai_review:await aiReviews.summary(roomId),revision:f.revision,points:f.points,max_points:f.max_points,trips:f.trips,max_fee:f.max_fee,standard_trips:f.standard_trips,fee:f.fee,quality:calculation?.quality??null,trip_factor:calculation?.trip_factor??null,rating_points:f.fee==null?null:(f.rating_points??calculation?.rating_points??Math.round(Number(f.fee)/Number(f.max_fee)*2000)),reviewed_at:f.reviewed_at,grades:published.map(g=>({question_id:g.question_id,question_text:qs.find(q=>Number(q.id)===g.question_id)?.question_text||'Вопрос',grade:g.grade,comment:g.comment,answer_text:answerMap.get(Number(g.question_id))||'',correct_answer:playerFacingAnswer(qs.find(q=>Number(q.id)===Number(g.question_id)))}))};
   }
   async function review(admin,id){
     await roomAccess(admin,id);const r=await roomSync(id);if(r?.state==='finished')await finalize(id);

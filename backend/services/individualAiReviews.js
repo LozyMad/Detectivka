@@ -3,6 +3,7 @@
 const {createAiReviewJobs} = require('./aiReviewJobs');
 const {configured, freezeScenarioRubric} = require('./scenarioAiGrading');
 const {validateGrades} = require('./yandexGrading');
+const {playerFacingAnswer} = require('./windowCaseGrading');
 
 function fail(status, message) {
   throw Object.assign(new Error(message), {status});
@@ -96,7 +97,7 @@ function createIndividualAiReviews({query, transaction, roomSync, postgres, grad
     return questions.map(question => {
       const id = Number(question.id);
       return {...result.grades.find(g => g.question_id === id), question_text: question.question_text,
-        answer_text: answers.find(a => a.question_id === id)?.answer_text || '', correct_answer: question.ai_rule.answer};
+        answer_text: answers.find(a => a.question_id === id)?.answer_text || '', correct_answer: playerFacingAnswer(question)};
     });
   }
 
