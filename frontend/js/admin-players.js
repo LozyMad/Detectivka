@@ -29,7 +29,41 @@
       byId('paPage').textContent=`${page} / ${pages}`;byId('paPrev').disabled=page<=1;byId('paNext').disabled=page>=pages;byId('paPage').parentElement.hidden=pages<=1;
     }catch(e){if(seq===listSequence)message('paError',e.message);}finally{if(seq===listSequence)byId('paList').classList.remove('pa-loading');}
   }
-  function settingsCard(data){return `<div class="pa-top"><div><span class="pa-eyebrow">Условия новых комнат</span><h4>${escape(data.scenario.name)}</h4></div><button class="btn btn-sm btn-outline-secondary" data-pa-close>Закрыть</button></div><div class="pa-scoring"><p class="pa-muted pa-section">Гонорар = максимум × (баллы / ${data.questions.length*5})${Number(data.formula_version)>=2?'':'²'} × min(1, √(норматив / поездки)). При 0 поездок гонорар равен 0.</p><form class="pa-form" data-pa-form="settings" data-id="${data.scenario.id}" data-revision="${data.revision}"><div class="scoring-grid"><label>Максимальный гонорар<input class="form-control" name="max_fee" type="number" min="1" max="1000000" required value="${data.max_fee}"></label><label>Норматив поездок<input class="form-control" name="standard_trips" type="number" min="1" max="10000" required value="${data.standard_trips}"></label></div><p class="pa-muted small">Настройки применяются к новым комнатам. У созданных комнат сохраняются их формула, вопросы и критерии.</p><h5>Критерии ответов · 0–5 баллов</h5>${data.questions.map((q,i)=>`<label class="pa-criteria"><strong>${i+1}. ${escape(q.question_text)}</strong><textarea class="form-control" data-criterion="${q.id}" maxlength="5000" rows="3" placeholder="Что требуется для полного ответа и за что снижать оценку">${escape(q.criteria)}</textarea></label>`).join('')||'<p class="pa-muted">Сначала добавьте вопросы в сценарий.</p>'}<label>Причина изменения<textarea class="form-control" name="reason" required minlength="3" maxlength="500" rows="2" placeholder="Например: уточнение критериев проверки"></textarea></label><button type="submit" class="btn btn-primary">Сохранить условия дела</button></form></div>`;}
+  function windowAiCard(data){
+    if(!data.window_ai)return '';
+    return `<section class="pa-section"><h5>ИИ-проверка демодела</h5><p>Для новых комнат: <strong>${data.window_ai.enabled?'включена':'выключена'}</strong>. Используется действующая модель Yandex AI Studio.</p><form class="pa-form" data-pa-form="window-ai" data-id="${Number(data.scenario.id)}"><label>Рубрика (JSON)<input type="file" name="rubric" class="form-control" accept=".json,application/json"></label><label>Контрольные бланки (JSON)<input type="file" name="samples" class="form-control" accept=".json,application/json"></label><p class="pa-muted">Пять запросов к модели. Используйте только контрольные примеры без данных игроков. Рубрика не публикуется в игре.</p><div class="d-flex flex-wrap gap-2"><button type="submit" class="btn btn-outline-primary" value="calibrate">Проверить пять бланков</button><button type="submit" class="btn btn-primary" value="enable" disabled>Включить для новых комнат</button>${data.window_ai.enabled?'<button type="submit" class="btn btn-outline-secondary" value="disable">Выключить для новых комнат</button>':''}</div><pre data-window-ai-results role="status" style="white-space:pre-wrap"></pre></form></section>`;
+  }
+  async function submitWindowAi(form,clicked){
+    const action=clicked?.value;
+    if(!['calibrate','enable','disable'].includes(action))return;
+    const out=form.querySelector('[data-window-ai-results]');
+    const path='/scoring/settings/'+encodeURIComponent(form.dataset.id)+'/window-ai';
+    const post=payload=>request(path,{method:'POST',timeoutMs:65000,body:JSON.stringify(payload)});
+    const buttons=[...form.querySelectorAll('button')],enable=form.querySelector('[value=enable]');
+    let allowEnable=false;
+    for(const button of buttons)button.disabled=true;
+    async function read(input,max){
+      const file=input.files[0];if(!file||file.size>max)throw new Error('Выберите подходящий JSON-файл.');
+      try{return JSON.parse(await file.text());}catch{throw new Error('Не удалось прочитать JSON-файл.');}
+    }
+    try{
+      if(action==='disable'){await post({action});message('paNotice','ИИ отключён для новых комнат.');await detail('settings',form.dataset.id);return;}
+      const rubric=await read(form.elements.rubric,50000);
+      if(action==='enable'){await post({action,rubric});message('paNotice','ИИ-проверка включена для новых комнат «Человек у окна».');await detail('settings',form.dataset.id);return;}
+      const rows=await read(form.elements.samples,50000);
+      if(!Array.isArray(rows)||rows.length!==5)throw new Error('Нужно ровно пять контрольных бланков.');
+      out.textContent='Проверяю 5 контрольных бланков…';
+      const lines=[];
+      for(let i=0;i<rows.length;i++){
+        const result=await post({action,rubric,sample:rows[i]});
+        lines.push(`Бланк ${i+1}: ${result.passed?'совпал':'не совпал'} · ${result.actual.join(', ')} (ожидалось ${rows[i].expected.join(', ')})${result.manual?' · ручная проверка':''}`);
+        out.textContent=lines.join('\n');
+        if(i===rows.length-1)allowEnable=result.passed_count===5;
+      }
+    }catch(error){out.textContent+=(out.textContent?'\n':'')+error.message;}
+    finally{for(const button of buttons)button.disabled=false;enable.disabled=!allowEnable;}
+  }
+  function settingsCard(data){return `<div class="pa-top"><div><span class="pa-eyebrow">Условия новых комнат</span><h4>${escape(data.scenario.name)}</h4></div><button class="btn btn-sm btn-outline-secondary" data-pa-close>Закрыть</button></div><div class="pa-scoring"><p class="pa-muted pa-section">Гонорар = максимум × (баллы / ${data.questions.length*5})${Number(data.formula_version)>=2?'':'²'} × min(1, √(норматив / поездки)). При 0 поездок гонорар равен 0.</p><form class="pa-form" data-pa-form="settings" data-id="${data.scenario.id}" data-revision="${data.revision}"><div class="scoring-grid"><label>Максимальный гонорар<input class="form-control" name="max_fee" type="number" min="1" max="1000000" required value="${data.max_fee}"></label><label>Норматив поездок<input class="form-control" name="standard_trips" type="number" min="1" max="10000" required value="${data.standard_trips}"></label></div><p class="pa-muted small">Настройки применяются к новым комнатам. У созданных комнат сохраняются их формула, вопросы и критерии.</p><h5>Критерии ответов · 0–5 баллов</h5>${data.questions.map((q,i)=>`<label class="pa-criteria"><strong>${i+1}. ${escape(q.question_text)}</strong><textarea class="form-control" data-criterion="${q.id}" maxlength="5000" rows="3" placeholder="Что требуется для полного ответа и за что снижать оценку">${escape(q.criteria)}</textarea></label>`).join('')||'<p class="pa-muted">Сначала добавьте вопросы в сценарий.</p>'}<label>Причина изменения<textarea class="form-control" name="reason" required minlength="3" maxlength="500" rows="2" placeholder="Например: уточнение критериев проверки"></textarea></label><button type="submit" class="btn btn-primary">Сохранить условия дела</button></form>${windowAiCard(data)}</div>`;}
   async function submitSettings(form){
     const fields={max_fee:Number(form.elements.max_fee.value),standard_trips:Number(form.elements.standard_trips.value),revision:Number(form.dataset.revision),reason:form.elements.reason.value,criteria:[...form.querySelectorAll('[data-criterion]')].map(el=>({question_id:Number(el.dataset.criterion),text:el.value}))};
     const path='/scoring/settings/'+form.dataset.id,signature=path+JSON.stringify(fields);if(!pending.has(signature))pending.set(signature,crypto.randomUUID());fields.request_key=pending.get(signature);const button=form.querySelector('[type=submit]');button.disabled=true;message('paError','');
@@ -60,7 +94,7 @@
     catch(e){if(seq===detailSequence)message('paError',e.message);}
   }
   function updateForm(form){
-    if(form.dataset.paForm==='settings')return;
+    if(['settings','window-ai'].includes(form.dataset.paForm))return;
     const action=form.elements.action.value;
     const own=form.elements.product_id?.selectedOptions[0]?.dataset.owned==='true';
     if(form.dataset.paForm==='grant'){
@@ -92,7 +126,7 @@
       if(target.hasAttribute('data-pa-copy')){const input=panel.querySelector('[data-pa-link]');try{await navigator.clipboard.writeText(input.value);message('paNotice','Ссылка скопирована.');}catch(_){input.focus();input.select();message('paNotice','Скопируйте выделенную ссылку.');}}
     });
     panel.addEventListener('change',e=>{if(e.target.closest('form'))updateForm(e.target.closest('form'));});
-    panel.addEventListener('submit',e=>{const form=e.target.closest('[data-pa-form]');if(form){e.preventDefault();submit(form);}});
+    panel.addEventListener('submit',e=>{const form=e.target.closest('[data-pa-form]');if(form){e.preventDefault();if(form.dataset.paForm==='window-ai')submitWindowAi(form,e.submitter);else submit(form);}});
     byId('paRefresh').addEventListener('click',async()=>{await list();if(routeId)await detail(view,routeId);});
     byId('paSearch').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{page=1;list();},300);});
     byId('paPrev').addEventListener('click',()=>{if(page>1){page--;list();}});byId('paNext').addEventListener('click',()=>{if(page<pages){page++;list();}});

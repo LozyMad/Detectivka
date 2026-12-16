@@ -4,6 +4,13 @@ const sqlite3 = require('../backend/node_modules/sqlite3');
 const {randomUUID} = require('node:crypto');
 const {rules, freezeRubric, VERSION} = require('../backend/services/borrowedTimeGrading');
 const {createYandexGrader, validateGrades, readConfig, buildInstructions, ENDPOINT} = require('../backend/services/yandexGrading');
+const privateWindowTestPath = process.env.AI_WINDOW_PRIVATE_TEST_PATH;
+if (privateWindowTestPath) {
+  Object.assign(process.env, {
+    AI_GRADING_ENABLED: '1', AI_WINDOW_CASE_ENABLED: '1',
+    AI_WINDOW_CASE_SCENARIO_ID: '3', AI_WINDOW_CASE_RUBRIC_PATH: privateWindowTestPath
+  });
+}
 const {createPlayerScoring, calculateFee} = require('../backend/services/playerScoring');
 
 const questions = () => rules.map((r, i) => ({id: 101 + i, question_text: r.aliases[0], criteria: ''}));
@@ -30,7 +37,7 @@ async function fixture(t, options = {}) {
     'CREATE TABLE rooms (id INTEGER PRIMARY KEY,name TEXT,scenario_id INTEGER,is_test BOOLEAN,state TEXT,game_start_time TEXT,created_by INTEGER,game_end_time TEXT)',
     'CREATE TABLE shared_rooms (room_id INTEGER,room_user_id INTEGER)',
     'CREATE TABLE player_runs (id TEXT,account_id TEXT,product_id TEXT,room_id INTEGER,room_user_id INTEGER,is_owner INTEGER,score INTEGER,result_status TEXT,created_at TEXT)',
-    'CREATE TABLE player_products (id TEXT PRIMARY KEY,rubric TEXT,price INTEGER,scenario_id INTEGER)',
+    'CREATE TABLE player_products (id TEXT PRIMARY KEY,rubric TEXT,price INTEGER,scenario_id INTEGER,published INTEGER DEFAULT 1)',
     'CREATE TABLE player_accounts (id TEXT PRIMARY KEY,username TEXT)',
     'CREATE TABLE questions (id INTEGER PRIMARY KEY,scenario_id INTEGER,question_text TEXT,is_active BOOLEAN,question_order INTEGER)',
     'CREATE TABLE question_answers (id INTEGER PRIMARY KEY,question_id INTEGER,room_user_id INTEGER,answer_text TEXT)',
@@ -46,14 +53,15 @@ async function fixture(t, options = {}) {
   const roomSync = async id => (await query('SELECT * FROM rooms WHERE id=$1', [id])).rows[0];
   const scoring = createPlayerScoring({query, transaction, roomSync, aiGrader: grader});
   await scoring.init();
-  await query("INSERT INTO scenarios VALUES (1,'Время Взаймы',1)");
-  await query("INSERT INTO rooms VALUES (1,'Команда',1,FALSE,'running','2026-10-21',1,'2999-01-01')");
-  await query('INSERT INTO player_products VALUES ($1,NULL,0,1)', [options.product || 'borrowed-time']);
+  const scenarioId = options.windowQuestions ? 3 : 1;
+  await query('INSERT INTO scenarios VALUES ($1,$2,1)', [scenarioId, options.windowQuestions ? 'Человек у окна' : 'Время Взаймы']);
+  await query("INSERT INTO rooms VALUES (1,'Команда',$1,FALSE,'running','2026-10-21',1,'2999-01-01')", [scenarioId]);
+  await query('INSERT INTO player_products (id,rubric,price,scenario_id) VALUES ($1,NULL,0,$2)', [options.product || 'borrowed-time', scenarioId]);
   await query('INSERT INTO player_runs VALUES ($1,$2,$3,1,10,1,NULL,NULL,$4)', ['run', 'account', options.product || 'borrowed-time', '2026-10-21']);
   await query('INSERT INTO shared_rooms VALUES (1,10)');
-  for (const q of questions()) {
+  for (const q of options.windowQuestions || questions()) {
     if(options.adminUntimed && q.id===101)q.question_text='Где находится подмастерье к и почему он перестал выходить на связь?';
-    await query('INSERT INTO questions VALUES ($1,1,$2,TRUE,$3)', [q.id, q.question_text, q.id]);
+    await query('INSERT INTO questions VALUES ($1,$2,$3,TRUE,$4)', [q.id, scenarioId, q.question_text, q.id]);
     await query('INSERT INTO question_answers (question_id,room_user_id,answer_text) VALUES ($1,10,$2)', [q.id, options.empty ? '' : 'Ответ команды']);
   }
   await query('INSERT INTO visit_attempts VALUES (1,10,1)');
@@ -305,4 +313,67 @@ test('worker settles a finished AI room without a player opening the result', as
   await f.scoring.aiReviews.tick();
   assert.equal(f.calls(),1);
   assert.equal((await f.scoring.publicSummary(1)).points,35);
+});
+
+test('window case: freezes the exact questions and publishes a five-question result from the queue', {skip: !privateWindowTestPath}, async t => {
+  const {configured, freezeScenarioRubric} = require('../backend/services/scenarioAiGrading');
+  const {VERSION: windowVersion, readWindowRubric} = require('../backend/services/windowCaseGrading');
+  const windowQuestions = JSON.parse(require('node:fs').readFileSync(privateWindowTestPath, 'utf8')).questions
+    .map((rule, index) => ({id: 300 + index, question_text: rule.aliases[0]}));
+  assert.equal(readWindowRubric({...process.env, AI_WINDOW_CASE_ENABLED:'0'}), null);
+  assert.equal(configured(3), true);
+  assert.equal(configured(4), false);
+  assert.equal(freezeScenarioRubric(4, windowQuestions, 'window-case'), null);
+  assert.equal(freezeScenarioRubric(3, windowQuestions, 'other'), null);
+  assert.equal(freezeScenarioRubric(3, windowQuestions.slice(1), 'window-case'), null);
+  const changed = windowQuestions.map((q, i) => i ? q : {...q, question_text:'Другой вопрос'});
+  assert.equal(freezeScenarioRubric(3, changed, 'window-case'), null);
+  const edited = windowQuestions.map((q, i) => i ? q : {...q, criteria:'Авторское правило'});
+  assert.equal(freezeScenarioRubric(3, edited, 'window-case'), null);
+  const f = await fixture(t, {windowQuestions, product:'window-case', grade: async payload => {
+    assert.ok(payload.questions.every(q => q.ai_rule.version === windowVersion));
+    assert.match(buildInstructions(payload.questions), /детективной игре «Человек у окна»/);
+    assert.deepEqual(payload.answers.map(a => a.question_id), [300,301,302,303,304]);
+    return {grades: fullGrades(payload.questions), usage:{}, model:config.modelUri};
+  }});
+  await f.finish();
+  assert.equal((await f.scoring.publicSummary(1)).grades.length,0);
+  await f.scoring.aiReviews.tick();
+  const result = await f.scoring.publicSummary(1);
+  assert.equal(result.grades.length,5);
+  assert.ok(result.grades.every(g => g.grade === 5));
+  assert.equal(f.calls(),1);
+});
+
+test('window case: an unavailable provider leaves answers for manual review', {skip: !privateWindowTestPath}, async t => {
+  const windowQuestions = JSON.parse(require('node:fs').readFileSync(privateWindowTestPath, 'utf8')).questions
+    .map((rule, index) => ({id: 300 + index, question_text: rule.aliases[0]}));
+  const {GradingError} = require('../backend/services/yandexGrading');
+  const f = await fixture(t, {windowQuestions, product:'window-case', grade: async () => { throw new GradingError('AI_HTTP_403'); }});
+  await f.finish();
+  await f.scoring.aiReviews.tick();
+  assert.equal((await f.query('SELECT status FROM player_ai_reviews')).rows[0].status,'needs_review');
+  assert.equal((await f.scoring.publicSummary(1)).grades.length,0);
+});
+
+test('super-admin stage checks the five sheets before saving, never exposes the rubric, and can disable new rooms', {skip: !privateWindowTestPath}, async t=>{
+  const rubric = JSON.parse(require('node:fs').readFileSync(privateWindowTestPath, 'utf8'));
+  const windowQuestions = rubric.questions.map((r,i)=>({id:310+i,question_text:r.aliases[0]}));
+  const chief = {id:1,username:'chief',is_admin:true,admin_level:'super_admin'};
+  const staff = {...chief,admin_level:'admin'};
+  const f = await fixture(t,{windowQuestions,product:'window-case'});
+  const ai = f.scoring.windowAi;
+  assert.equal(await ai.status(staff,3),null);
+  await assert.rejects(ai.operate(staff,3,{action:'calibrate',rubric}),e=>e.status===404);
+  await assert.rejects(ai.operate(chief,3,{action:'enable',rubric}),e=>e.status===409);
+  for(let i=0;i<5;i++){
+    const sample={answers:windowQuestions.map((r,j)=>'Synthetic '+i+' '+j),expected:[5,5,5,5,5]};
+    const passed=await ai.operate(chief,3,{action:'calibrate',rubric,sample});
+    assert.equal(passed.passed_count,i+1);
+  }
+  assert.equal((await ai.operate(chief,3,{action:'enable',rubric})).enabled,true);
+  assert.deepEqual(Object.keys(await ai.status(chief,3)).sort(),['enabled','updated_at']);
+  assert.ok((await ai.freeze(f.query,3,windowQuestions)).every(q=>q.ai_rule));
+  assert.equal((await ai.operate(chief,3,{action:'disable'})).enabled,false);
+  assert.equal(await ai.freeze(f.query,3,windowQuestions),null);
 });

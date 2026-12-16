@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const borrowedTime = require('./borrowedTimeGrading');
+const windowCase = require('./windowCaseGrading').readWindowRubric();
 
 const STAVKA_VERSION = 'stavka-na-molchanie-2026-11-08-v1';
 const STAVKA_V2_VERSION = 'stavka-na-molchanie-2026-11-09-v2';
@@ -38,7 +39,7 @@ if (scenarioIds.stavka && process.env.AI_GRADING_ENABLED === '1') {
 
 function configured(scenarioId) {
   const id = Number(scenarioId);
-  return id > 0 && (id === scenarioIds.borrowedTime || (id === scenarioIds.stavka && !!stavka));
+  return id > 0 && (id === scenarioIds.borrowedTime || (id === scenarioIds.stavka && !!stavka) || id === windowCase?.scenarioId);
 }
 
 function freezeScenarioRubric(scenarioId, questions, productId) {
@@ -54,6 +55,7 @@ function freezeScenarioRubric(scenarioId, questions, productId) {
     });
     return frozen.every(Boolean) ? frozen : null;
   }
+  if (id === windowCase?.scenarioId && (!productId || productId === 'window-case')) return windowCase.freeze(questions);
   if (id === scenarioIds.borrowedTime || productId === 'borrowed-time') return borrowedTime.freezeRubric(questions);
   return null;
 }

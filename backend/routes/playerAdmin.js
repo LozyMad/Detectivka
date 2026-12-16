@@ -19,6 +19,13 @@ router.post('/rooms/:id/control',wrap(async(req,res)=>res.json(await cabinet.adm
 router.get('/journal',wrap(async(req,res)=>res.json({items:await cabinet.admin.journal(req.user,req.query)})));
 router.get('/scoring/settings',wrap(async(req,res)=>res.json(await cabinet.scoring.settingsList(req.user))));
 router.get('/scoring/settings/:id',wrap(async(req,res)=>res.json(await cabinet.scoring.settings(req.user,Number(req.params.id)))));
+router.post('/scoring/settings/:id/window-ai',superAdminRequired,wrap(async(req,res)=>{
+  try { res.json(await cabinet.scoring.windowAi.operate(req.user,Number(req.params.id),req.body)); }
+  catch(error) {
+    if([400,404,409,429,502].includes(error.status)) return res.status(error.status).json({error:error.message});
+    throw error;
+  }
+}));
 router.put('/scoring/settings/:id',wrap(async(req,res)=>res.json(await cabinet.scoring.saveSettings(req.user,Number(req.params.id),req.body))));
 router.get('/scoring/reviews',wrap(async(req,res)=>res.json(await cabinet.scoring.reviews(req.user,req.query))));
 router.get('/scoring/reviews/:id',wrap(async(req,res)=>res.json(await cabinet.scoring.review(req.user,Number(req.params.id)))));

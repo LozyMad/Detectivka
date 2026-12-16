@@ -1,5 +1,6 @@
 'use strict';
 const {configured, freezeScenarioRubric} = require('./scenarioAiGrading');
+const {TABLE:windowAiTable,createWindowCaseCalibration} = require('./windowCaseCalibration');
 const FORMULA_VERSION=2, DEFAULT_MAX_FEE=2000, DEFAULT_STANDARD_TRIPS=20;
 const fail=(status,message)=>{const e=new Error(message);e.status=status;throw e;};
 const now=()=>new Date().toISOString();
@@ -20,6 +21,7 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
   const chief=admin=>admin?.is_admin&&admin.admin_level==='super_admin';
   const staff=admin=>{if(!admin?.is_admin)fail(403,'Нужны права организатора');};
   let finalize=async()=>{};
+  const windowAi=createWindowCaseCalibration({query,transaction,aiGrader});
   const aiReviews=require('./aiReviewJobs').createAiReviewJobs({query,transaction,applyResult:applyAiResult,settleExpired:settleAiRooms,...(aiGrader?{grader:aiGrader}:{})});
   const individualReviews = require('./individualAiReviews').createIndividualAiReviews({query, transaction, roomSync, postgres, grader: aiGrader});
   async function settleAiRooms(){
@@ -28,6 +30,7 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
   }
   async function init(){
     for(const sql of [
+      windowAiTable,
       `CREATE TABLE IF NOT EXISTS scenario_scoring_settings (scenario_id INTEGER PRIMARY KEY REFERENCES scenarios(id) ON DELETE CASCADE,max_fee INTEGER NOT NULL CHECK(max_fee>0),standard_trips INTEGER NOT NULL CHECK(standard_trips>0),revision INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL)`,
       `CREATE TABLE IF NOT EXISTS scenario_question_criteria (scenario_id INTEGER NOT NULL REFERENCES scenarios(id) ON DELETE CASCADE,question_id INTEGER NOT NULL,criteria TEXT NOT NULL DEFAULT '',PRIMARY KEY(scenario_id,question_id))`,
       `CREATE TABLE IF NOT EXISTS player_room_scoring (room_id INTEGER PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,room_user_id INTEGER NOT NULL,scenario_id INTEGER NOT NULL,formula_version INTEGER NOT NULL,max_fee INTEGER NOT NULL,standard_trips INTEGER NOT NULL,max_points INTEGER NOT NULL,settings_revision INTEGER NOT NULL,questions TEXT NOT NULL,trips INTEGER,points INTEGER,fee INTEGER,rating_points INTEGER,review_status TEXT NOT NULL DEFAULT 'pending_review',published_grades TEXT,answers TEXT,revision INTEGER NOT NULL DEFAULT 0,reviewed_by INTEGER,reviewed_at TEXT,created_at TEXT NOT NULL)`,
@@ -53,7 +56,8 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
     const s=await scenarioAccess(admin,id);const saved=await one(query,'SELECT * FROM scenario_scoring_settings WHERE scenario_id=$1',[s.id]);
     const questions=(await query('SELECT id,question_text FROM questions WHERE scenario_id=$1 AND is_active=TRUE ORDER BY question_order,id',[s.id])).rows;
     const criteria=(await query('SELECT question_id,criteria FROM scenario_question_criteria WHERE scenario_id=$1',[s.id])).rows;
-    return {scenario:s,max_fee:saved?.max_fee||DEFAULT_MAX_FEE,standard_trips:saved?.standard_trips||DEFAULT_STANDARD_TRIPS,revision:saved?.revision||0,formula_version:FORMULA_VERSION,questions:questions.map(q=>({...q,criteria:criteria.find(c=>Number(c.question_id)===Number(q.id))?.criteria||''}))};
+    const window_ai=await windowAi.status(admin,s.id);
+    return {scenario:s,window_ai,max_fee:saved?.max_fee||DEFAULT_MAX_FEE,standard_trips:saved?.standard_trips||DEFAULT_STANDARD_TRIPS,revision:saved?.revision||0,formula_version:FORMULA_VERSION,questions:questions.map(q=>({...q,criteria:criteria.find(c=>Number(c.question_id)===Number(q.id))?.criteria||''}))};
   }
   async function settingsList(admin){
     staff(admin);const rows=(await query('SELECT s.id,s.name,s.created_by,f.max_fee,f.standard_trips,f.revision FROM scenarios s LEFT JOIN scenario_scoring_settings f ON f.scenario_id=s.id ORDER BY s.name')).rows;
@@ -100,7 +104,10 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
     const product=productId||owner?.product_id?await one(q,'SELECT id,rubric FROM player_products WHERE id=$1',[productId||owner.product_id]):await one(q,"SELECT id,rubric FROM player_products WHERE scenario_id=$1 AND id='borrowed-time'",[room.scenario_id]);
     const rubric=product?.rubric?JSON.parse(product.rubric):[];
     let questions=(await q('SELECT id,question_text FROM questions WHERE scenario_id=$1 AND is_active=TRUE ORDER BY question_order,id',[room.scenario_id])).rows.map(item=>({...item,criteria:criteria.find(c=>Number(c.question_id)===Number(item.id))?.criteria||'',auto_answers:rubric.find(r=>Number(r.question_id)===Number(item.id))?.answers||null}));
-    if(aiReviews.enabled&&!preserveLegacy)questions=freezeScenarioRubric(room.scenario_id,questions,product?.id)||questions;
+    if(aiReviews.enabled&&!preserveLegacy){
+      const privateWindow=product?.id==='window-case' ? await windowAi.freeze(q,room.scenario_id,questions) : null;
+      questions=privateWindow||freezeScenarioRubric(room.scenario_id,questions,product?.id)||questions;
+    }
     const legacy=preserveLegacy&&room.state==='finished'&&owner?.result_status==='graded';
     const trips=legacy?Number((await one(q,'SELECT COUNT(*) AS n FROM visit_attempts WHERE room_id=$1 AND user_id=$2',[roomId,userId])).n):null;
     await q(`INSERT INTO player_room_scoring (room_id,room_user_id,scenario_id,formula_version,max_fee,standard_trips,max_points,settings_revision,questions,trips,fee,review_status,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT(room_id) DO NOTHING`,[roomId,userId,room.scenario_id,legacy?0:FORMULA_VERSION,legacy?2000:saved?.max_fee||DEFAULT_MAX_FEE,saved?.standard_trips||DEFAULT_STANDARD_TRIPS,questions.length*5,saved?.revision||0,JSON.stringify(questions),trips,legacy?owner.score:null,legacy?'graded':'pending_review',now()]);
@@ -263,6 +270,6 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
     const rows=(await query("SELECT f.questions FROM player_room_scoring f JOIN rooms r ON r.id=f.room_id WHERE r.state<>'finished'")).rows;
     return rows.some(r=>JSON.parse(r.questions).some(q=>Number(q.id)===Number(questionId)));
   }
-  return {init,capture,complete,needsFinalize,conditions,frozenQuestions,publicSummary,settingsList,settings,saveSettings,reviews,review,saveReview,startAiReview,firstRuns,rankings,questionInOpenRoom,aiReviews,individualReviews,setFinalizer:fn=>{finalize=fn;}};
+  return {init,capture,complete,needsFinalize,conditions,frozenQuestions,publicSummary,settingsList,settings,saveSettings,reviews,review,saveReview,startAiReview,firstRuns,rankings,questionInOpenRoom,aiReviews,windowAi,individualReviews,setFinalizer:fn=>{finalize=fn;}};
 }
 module.exports={createPlayerScoring,calculateFee,FORMULA_VERSION};
