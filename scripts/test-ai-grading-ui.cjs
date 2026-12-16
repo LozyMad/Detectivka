@@ -80,3 +80,17 @@ test('shared organizer announcement is preserved when the player is split into m
  assert.ok(b.document.body.classList.contains('house-announcement'));
  assert.equal(b.document.title,'Расследование завершено — Детектум');
 });
+
+test('window demo shows only the name in the first correct-answer card',async()=>{
+ const detailed='Антона Тестова, бывшего подрядчика и руководителя фирмы.';
+ const entry={question_text:'Кого Марта видела в окне общежития?',grade:5,answer_text:'Руководитель фирмы',correct_answer:detailed};
+ const b=await page({run:{score:2000,product_id:'window-case'},scoring:{fee:2000,points:25,max_points:25,grades:[
+   entry,{question_text:'Другой вопрос',grade:5,correct_answer:'Первый факт, второй факт.'}
+ ]}});
+ await b.click();
+ const html=b.element('player-dialog').innerHTML;
+ assert.match(html,/Правильный ответ<\/h4><p class="answer-copy">Антона Тестова<\/p>/);
+ assert.doesNotMatch(html,/бывшего подрядчика/);
+ assert.match(html,/Руководитель фирмы/);
+ assert.match(html,/Первый факт, второй факт\./);
+});

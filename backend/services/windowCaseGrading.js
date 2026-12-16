@@ -55,14 +55,4 @@ function parseWindowRubric({version, questions}) {
   };
 }
 
-// Keep the full answer and aliases in the scoring snapshot; only shorten player-facing output.
-function playerFacingAnswer(question) {
-  const rule = question?.ai_rule;
-  const answer = rule?.answer || question?.auto_answers?.[0] || null;
-  if (rule?.version === VERSION && rule.items?.length === 1 && rule.items[0].id === 'identity' && typeof answer === 'string') {
-    return answer.split(',', 1)[0].trim().replace(/\.$/, '');
-  }
-  return answer;
-}
-
-module.exports = {readWindowRubric, parseWindowRubric, playerFacingAnswer, normalize, VERSION, TITLE};
+module.exports = {readWindowRubric, parseWindowRubric, normalize, VERSION, TITLE};
