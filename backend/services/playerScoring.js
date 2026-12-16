@@ -22,7 +22,8 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
   const staff=admin=>{if(!admin?.is_admin)fail(403,'Нужны права организатора');};
   let finalize=async()=>{};
   const windowAi=createWindowCaseCalibration({query,transaction,aiGrader});
-  const aiReviews=require('./aiReviewJobs').createAiReviewJobs({query,transaction,applyResult:applyAiResult,settleExpired:settleAiRooms,...(aiGrader?{grader:aiGrader}:{})});
+  const teamGrader=aiGrader||require('./windowCaseProvider').createWindowAwareGrader();
+  const aiReviews=require('./aiReviewJobs').createAiReviewJobs({query,transaction,applyResult:applyAiResult,settleExpired:settleAiRooms,grader:teamGrader});
   const individualReviews = require('./individualAiReviews').createIndividualAiReviews({query, transaction, roomSync, postgres, grader: aiGrader});
   async function settleAiRooms(){
     const rows=(await query("SELECT f.room_id,f.questions FROM player_room_scoring f JOIN rooms r ON r.id=f.room_id WHERE f.trips IS NULL AND f.questions LIKE $2 AND r.is_test=FALSE AND r.game_start_time IS NOT NULL AND (r.state='finished' OR (r.state='running' AND r.game_end_time<=$1)) ORDER BY f.room_id LIMIT 50",[now(),'%"ai_rule":%'])).rows;

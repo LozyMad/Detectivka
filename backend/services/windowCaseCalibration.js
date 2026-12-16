@@ -2,7 +2,7 @@
 
 const {createHash} = require('node:crypto');
 const {normalize, parseWindowRubric} = require('./windowCaseGrading');
-const {createYandexGrader} = require('./yandexGrading');
+const {createWindowAwareGrader} = require('./windowCaseProvider');
 
 const TABLE = `CREATE TABLE IF NOT EXISTS window_case_ai_config (
   scenario_id INTEGER PRIMARY KEY REFERENCES scenarios(id) ON DELETE CASCADE,
@@ -45,7 +45,7 @@ function createWindowCaseCalibration({query, transaction, aiGrader}) {
       await query('UPDATE window_case_ai_config SET enabled=0,updated_at=$1 WHERE scenario_id=$2',[stamp(),id]);
       return {enabled:false};
     }
-    const grader = aiGrader || createYandexGrader();
+    const grader = aiGrader || createWindowAwareGrader();
     if (!grader.config.enabled) fail(409,'Проверка через Yandex AI Studio не включена на сервере.');
     const ready = parse(body.rubric,await questions(query,id));
     const key = String(admin.id) + ':' + id;

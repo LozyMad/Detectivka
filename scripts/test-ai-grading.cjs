@@ -332,7 +332,7 @@ test('window case: freezes the exact questions and publishes a five-question res
   assert.equal(freezeScenarioRubric(3, edited, 'window-case'), null);
   const f = await fixture(t, {windowQuestions, product:'window-case', grade: async payload => {
     assert.ok(payload.questions.every(q => q.ai_rule.version === windowVersion));
-    assert.match(buildInstructions(payload.questions), /детективной игре «Человек у окна»/);
+    assert.match(require('../backend/services/windowCaseProvider').instructionsForWindow(payload.questions), /детективной игре «Человек у окна»/);
     assert.deepEqual(payload.answers.map(a => a.question_id), [300,301,302,303,304]);
     return {grades: fullGrades(payload.questions), usage:{}, model:config.modelUri};
   }});
