@@ -27,7 +27,8 @@ function productOption(product, selected) {
     ${cover(product)}
     <span><strong>${escape(product.title)}</strong>
       <small>${minutes(product.duration_seconds)} · ${attemptsRemaining(product.attempts_left)}</small></span>
-    <input type="radio" name="product_id" value="${escape(product.id)}" required ${selected ? 'checked' : ''}>
+    <input type="radio" name="product_id" value="${escape(product.id)}" required ${selected ? 'checked' : ''} aria-label="${escape(product.title)}" aria-describedby="case-option-description-${escape(product.id)}">
+    <span class="case-option-description" id="case-option-description-${escape(product.id)}">${escape(product.description || '')}</span>
   </label>`;
 }
 
@@ -49,7 +50,6 @@ export function creationDialog({ products, games, account }, id) {
     <form data-form="new-game" data-request-key="${requestKey()}">
       ${formError}<div id="existing-room"></div>
       <div>${selected ? productOption(selected, true) : available.map((p) => productOption(p, false)).join('')}</div>
-      <p id="selected-case-description" class="muted">${escape(selected?.description || 'Выберите дело, чтобы увидеть описание.')}</p>
       ${field('Название команды', 'team_name', 'text', '', 'required placeholder="Например, Частные детективы" minlength="2" maxlength="40" autocomplete="off"')}
 
       <p class="muted">Друзья смогут войти по ссылке без регистрации. Прогресс будет общим для всей комнаты.</p>
@@ -58,12 +58,10 @@ export function creationDialog({ products, games, account }, id) {
   ];
 }
 
-export function updateRoomSelection(dialog, { games, products }, productId) {
+export function updateRoomSelection(dialog, { games }, productId) {
   const game = currentRoom(games, productId);
   dialog.querySelector('#existing-room').innerHTML = game ? roomRecovery(game) : '';
   dialog.querySelector('[type=submit]').disabled = !!game;
-  dialog.querySelector('#selected-case-description').textContent =
-    products.find((p) => p.id === productId)?.description || '';
 }
 
 export function joinForm() {

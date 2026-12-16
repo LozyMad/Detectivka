@@ -1,7 +1,7 @@
-import { showCaseFeedback } from './case-feedback.mjs';
+import { showCaseFeedback } from './case-feedback.mjs?v=cabinet-feedback2';
 import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs';
 import { bundles, caseDetails, catalog, checkout, renderCatalog } from './library.mjs';
-import { profile, renderHistory, historyPage, accountPage } from './profile.mjs?v=case-feedback1';
+import { profile, renderHistory, historyPage, accountPage } from './profile.mjs?v=cabinet-feedback2';
 import { markResultRead, resultNotice, resultPath } from './cabinet.mjs';
 import {
   creationDialog,
@@ -10,7 +10,7 @@ import {
   joinForm,
   roomRecovery,
   updateRoomSelection,
-} from './rooms.mjs';
+} from './rooms.mjs?v=cabinet-feedback2';
 import { button, escape, field } from './ui.mjs';
 
 export function startPlayer(window) {
@@ -293,6 +293,13 @@ export function startPlayer(window) {
   async function action(el) {
     const { action, id } = el.dataset;
     switch (action) {
+      case 'rate-case': {
+        if (!requireLogin()) return;
+        const game = data.games.find((g) => g.id === id && g.state === 'finished' && g.game_start_time);
+        if (!game) return;
+        showDialog('Отзыв: ' + game.title, '<section class="case-feedback case-feedback-dialog"></section>');
+        return showCaseFeedback(dialog.querySelector('.case-feedback'), api, id, false, true);
+      }
       case 'room-result':
         return loadRoomResult();
       case 'team':

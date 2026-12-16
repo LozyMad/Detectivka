@@ -11,3 +11,12 @@
 .feedback-star.filled, .feedback-star:hover { color: #f7a256; }
 .feedback-star:focus-within { outline: 2px solid #f7a256; outline-offset: -2px; border-radius: .35rem; }
 .history-feedback-link { margin-block: .2rem; }
+
+.cabinet-feedback-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; margin-block: 1.25rem 1.75rem; }
+.cabinet-feedback-card h2 { font-size: 1.125rem; margin: 0 0 .25rem; }
+.cabinet-feedback-card p { margin: 0; overflow-wrap: anywhere; }
+.cabinet-feedback-card .actions { margin: 0; }
+.case-feedback-dialog { margin: 0; }
+.case-option:has(.case-option-description) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+.case-option-description { display: none; grid-column: 1 / -1; color: var(--muted); line-height: 1.5; font-size: 12px; }
+.case-option:has(input:checked) .case-option-description:not(:empty) { display: block; border-top: 1px solid #d6b69a32; padding-top: .55rem; }

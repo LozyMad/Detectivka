@@ -64,8 +64,19 @@ test('finished-case feedback: real cabinet, private API, admin authorization and
   assert.equal((await submit(user, payload, { 'sec-fetch-site': 'cross-site' })).status(), 403);
 
   const page = await user.newPage();
-  await page.goto('/history');
-  await page.getByRole('link', { name: 'Оценить дело' }).click();
+  await page.goto('/profile');
+  await page.getByRole('button', { name: 'Оценить дело' }).waitFor();
+  await page.getByText('Друзья войдут по ссылке. Вы сами запустите таймер, когда будете готовы.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Создать новую комнату' }).click();
+  const creation = page.getByRole('dialog');
+  await creation.getByRole('heading', { name: 'Создание комнаты' }).waitFor();
+  const description = creation.locator('.case-option .case-option-description');
+  await description.waitFor();
+  assert.match(await description.textContent(), /Женщина|окн|расследован/i);
+  assert.equal(await creation.evaluate(d => d.scrollWidth - d.clientWidth), 0);
+  await creation.getByRole('button', { name: 'Закрыть' }).click();
+  await page.getByRole('button', { name: 'Оценить дело' }).click();
+  await page.getByRole('dialog').getByRole('heading', { name: 'Отзыв: Человек у окна' }).waitFor();
   await page.getByRole('heading', { name: 'Оцените расследование' }).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   await page.getByRole('radio', { name: '4 из 5' }).check();
@@ -73,7 +84,11 @@ test('finished-case feedback: real cabinet, private API, admin authorization and
   await page.getByRole('textbox', { name: /Комментарий/ }).fill(payload.comment);
   await page.getByRole('button', { name: 'Отправить отзыв' }).click();
   await page.getByRole('heading', { name: 'Спасибо за оценку!' }).waitFor();
-  await page.reload();
+  await page.goto('/account');
+  await page.getByRole('button', { name: 'Оценить дело' }).click();
+  await page.getByRole('dialog').getByRole('heading', { name: 'Спасибо за оценку!' }).waitFor();
+  await page.goto('/history');
+  await page.getByRole('link', { name: 'Оценить дело' }).click();
   await page.getByRole('heading', { name: 'Спасибо за оценку!' }).waitFor();
   assert.equal(await page.getByText('Это текст', { exact: false }).count(), 0);
   const ownStatus = await user.request.get(endpoint);

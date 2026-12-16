@@ -1,7 +1,12 @@
-export async function showCaseFeedback(host, api, id, jump) {
+export async function showCaseFeedback(host, api, id, jump, inDialog = false) {
   const request = '/games/' + encodeURIComponent(id) + '/feedback';
   host.hidden = false;
   host.innerHTML = '<p class="muted" role="status">Загружаем форму оценки…</p>';
+
+  function unavailable() {
+    if (inDialog) host.innerHTML = '<p class="muted" role="status">Для этого прохождения оценка недоступна.</p>';
+    else host.hidden = true;
+  }
 
   function thanks() {
     host.innerHTML = '<h2>Спасибо за оценку!</h2><p class="muted" role="status">Ваш отзыв отправлен и виден только администрации Детектума.</p>';
@@ -13,16 +18,16 @@ export async function showCaseFeedback(host, api, id, jump) {
   } catch (error) {
     if (!host.isConnected) return;
     if ([401, 404, 409].includes(error.status)) {
-      host.hidden = true;
+      unavailable();
       return;
     }
     host.innerHTML = '<p class="muted">Не удалось открыть форму оценки.</p><button class="button secondary small" type="button">Попробовать ещё раз</button>';
-    host.querySelector('button').onclick = () => showCaseFeedback(host, api, id, jump);
+    host.querySelector('button').onclick = () => showCaseFeedback(host, api, id, jump, inDialog);
     return;
   }
   if (!host.isConnected) return;
   if (!state.eligible) {
-    host.hidden = true;
+    unavailable();
     return;
   }
   if (state.submitted) {

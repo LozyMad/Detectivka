@@ -17,7 +17,17 @@ function activeCard(g) {
 }
 function nextCase(p, games) {
   const replay = games.some((g) => g.product_id === p.id && g.state === 'finished' && g.game_start_time);
-  return `<section class="panel next-investigation">${cover(p, 'next-poster', true)}<div><span class="eyebrow">${replay ? 'Новое прохождение' : 'Готово к расследованию'}</span><h2>${escape(p.title)}</h2><p>${escape(p.description)}</p><p class="case-meta">${minutes(p.duration_seconds)} · ${p.price === 0 ? 'Бесплатно для всей команды' : 'Дело в вашей библиотеке'}</p><div class="actions">${button(replay ? 'Создать новую комнату' : 'Создать комнату', 'new-game', p.id)}${button('О деле', 'case', p.id, true)}</div><p class="muted">Друзья войдут по ссылке. Вы сами запустите таймер, когда соберётесь.</p></div></section>`;
+  return `<section class="panel next-investigation">${cover(p, 'next-poster', true)}<div><span class="eyebrow">${replay ? 'Новое прохождение' : 'Готово к расследованию'}</span><h2>${escape(p.title)}</h2><p>${escape(p.description)}</p><p class="case-meta">${minutes(p.duration_seconds)} · ${p.price === 0 ? 'Бесплатно для всей команды' : 'Дело в вашей библиотеке'}</p><div class="actions">${button(replay ? 'Создать новую комнату' : 'Создать комнату', 'new-game', p.id)}${button('О деле', 'case', p.id, true)}</div><p class="muted">Друзья войдут по ссылке. Вы сами запустите таймер, когда будете готовы.</p></div></section>`;
+}
+function latestFeedback(games) {
+  const game = games.find((g) => g.state === 'finished' && g.game_start_time);
+  if (!game) return '';
+  return `<section class="panel cabinet-feedback-card" aria-labelledby="cabinet-feedback-title">
+    <div><h2 id="cabinet-feedback-title">Оцените пройденное дело</h2>
+    <p class="muted">«${escape(game.title)}» · ${escape(game.team_name)}</p></div>
+    <div class="actions">${button('Оценить дело', 'rate-case', game.id)}
+    <a class="button secondary small" href="/history">Все прохождения</a></div>
+  </section>`;
 }
 export function profile(data) {
   const active = data.games.filter((g) => g.state !== 'finished');
@@ -60,6 +70,7 @@ export function profile(data) {
     '<div id="result-notices" aria-live="polite">' +
     resultNotice(data.games) +
     '</div>' +
+    latestFeedback(data.games) +
     (next ? nextCase(next, data.games) : '') +
     otherCases +
     (data.stats.played
@@ -120,6 +131,7 @@ export function accountPage(data) {
       button('Выйти из аккаунта', 'logout', '', true),
     ) +
     `<section class="account-section"><h2>Личные данные</h2>${accountForm(data.account, data.stats, 'details')}</section><section class="account-section"><h2>Сменить пароль</h2>${accountForm(data.account, data.stats, 'security')}</section><section class="account-section"><h2>Мои результаты</h2>${statistics(data)}</section>` +
+    latestFeedback(data.games) +
     orders(data)
   );
 }
