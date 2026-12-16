@@ -12,7 +12,7 @@ async function page(initial) {
   });
   b.window.location.pathname = '/catalog'; b.sandbox.location = b.window.location;
   b.element('player-dialog').showModal = function () {this.open = true;};
-  b.load('frontend/js/player-results.js');await loadPlayer(b); await flush();
+  b.load('frontend/js/player-results.js');b.load('frontend/js/player-window-answer.js');await loadPlayer(b); await flush();
   const click = async () => {
     const button = {dataset:{action:'result',id:'run'},disabled:false};
     b.document.emit('click',{target:{closest:selector=>selector==='[data-action]'?button:null}});
