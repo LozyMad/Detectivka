@@ -179,8 +179,13 @@ test('player pins once and selects the card for threads; documents open only thr
     if (call.url === '/api/game/board') return json({ notes, links: [] });
     return json({ application: { files: [] } });
   });
+  b.element('applicationOverlay').classList.add('is-open');
+  let boardSwitches = 0;
+  b.element('board-tab').click = () => { boardSwitches++; };
   await b.board.openFromApplication(source);
   await b.board.openFromApplication(source);
+  assert.equal(boardSwitches, 0, 'pinning stays on the journal tab');
+  assert.equal(b.element('applicationOverlay').classList.contains('is-open'), true, 'pinning keeps the current viewer open');
   assert.equal(b.calls.filter(call => call.options.method === 'POST').length, 1);
   assert.match(b.element('boardNotes').innerHTML, /board-application/);
   assert.match(b.element('boardNotes').innerHTML, /&lt;Ломбард&gt;/);
@@ -248,7 +253,7 @@ test('menu opens the exact file and preserves an unsaved comment when returning 
   await flush();
   assert.ok(b.calls.some(call => call.url.endsWith('/addresses/50/4/files/photo.jpg?preview=1')));
   assert.equal(b.run('applicationBoardSource.file_id'), 'photo.jpg');
-  assert.equal(b.element('applicationBoardBtn').textContent, 'Найти на доске');
+  assert.equal(b.element('applicationBoardBtn').textContent, 'На доске');
   b.run('showApplicationFiles()');
   await flush();
   assert.equal(b.run('applicationBoardSource.file_id'), undefined);
@@ -345,7 +350,7 @@ test('list buttons attach the selected briefing file without opening it and bloc
   await b.run("openApplicationFolder(null, null, '', true)"); await flush();
   assert.match(b.element('applicationFiles').innerHTML, /application-file-pin/);
   assert.equal(buttons[0].textContent, 'На доску');
-  assert.equal(buttons[1].textContent, 'Найти на доске');
+  assert.equal(buttons[1].textContent, 'На доске');
   buttons[0].emit('click'); buttons[0].emit('click'); await flush();
   assert.equal(pinned.length, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(pinned[0])), { briefing: true, file_id: files[0].id });

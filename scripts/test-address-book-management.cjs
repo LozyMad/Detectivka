@@ -28,6 +28,22 @@ function response() {
     setHeader(name, value) { this.headers[name] = value; } };
 }
 
+test('imported spreadsheet heading is excluded from browsing, search, counts and direct lookup', async () => {
+  const rows = [
+    { id: 1, category: 'Торговля и услуги', district: 'Район', house_number: 'Улица Номер дома', name: 'Квартира' },
+    { id: 2, category: 'Торговля и услуги', district: 'Ц', house_number: '10', name: 'Квартира' }
+  ];
+  const c = controller({ ensureSeeded: async () => {}, getEntriesByCategory: async () => rows,
+    getAllEntries: async () => rows, getEntryById: async id => rows.find(row => row.id === Number(id)) });
+  for (const query of [{ category: 'Торговля и услуги' }, { q: 'Квартира' }]) {
+    const res = response(); await c.getAddressBookEntries({ query }, res);
+    assert.equal(res.data.total, 1);
+    assert.equal(res.data.entries[0].id, 2, 'a real place with the same name is retained');
+  }
+  const res = response(); await c.getAddressBookEntryById({ params: { id: 1 } }, res);
+  assert.equal(res.statusCode, 404);
+});
+
 test('XLSX export includes every page regardless of active filters and preserves literal text', async () => {
   const entries = Array.from({ length: 5001 }, (_, i) => ({ id: i + 1, district: 'Ц',
     house_number: String(i + 1), apartment: '', name: `Житель ${i}`, category: 'Частные лица', note: '' }));
@@ -201,3 +217,4 @@ test('download uses the entire-book endpoint, suppresses double clicks and resto
   assert.equal(failed.element('addressBookExportBtn').disabled, false);
   assert.equal(failed.window.message.kind, 'danger');
 });
+

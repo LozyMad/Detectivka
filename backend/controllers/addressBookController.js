@@ -11,7 +11,7 @@ async function readAddressBookEntries(category) {
     const page = category
       ? await AddressBook.getEntriesByCategory({ category, limit, offset })
       : await AddressBook.getAllEntries({ limit, offset });
-    entries.push(...page);
+    entries.push(...page.filter(entry => !isImportedHeader(entry)));
     if (page.length < limit) return entries;
   }
 }
@@ -19,6 +19,13 @@ async function readAddressBookEntries(category) {
 function normalizeCellText(v) {
   if (v === null || v === undefined) return '';
   return String(v).trim();
+}
+
+// A spreadsheet heading is not a destination. Older imports may retain it.
+function isImportedHeader(entry) {
+  const district = normalizeCellText(entry.district).toLowerCase();
+  const house = normalizeCellText(entry.house_number).toLowerCase();
+  return district === 'район' && /(?:номер|дом|улица)/.test(house);
 }
 
 function letterGroupForName(name) {
@@ -175,7 +182,7 @@ async function getAddressBookEntryById(req, res) {
     const { id } = req.params;
     if (!id) return res.status(400).json({ error: 'id is required' });
     const entry = await AddressBook.getEntryById(id);
-    if (!entry) return res.status(404).json({ error: 'Not found' });
+    if (!entry || isImportedHeader(entry)) return res.status(404).json({ error: 'Not found' });
     res.json({ entry });
   } catch (err) {
     console.error('getAddressBookEntryById error:', err);

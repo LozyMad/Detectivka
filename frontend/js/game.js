@@ -1523,14 +1523,20 @@ function setApplicationBoardSource(source, ready) {
     button.disabled = button.hidden;
     if (button.hidden) return;
     window.investigationBoard.findApplication(source).then(note => {
-        if (applicationBoardSource === source) button.textContent = note ? 'Найти на доске' : 'На доску';
+        if (applicationBoardSource === source) button.textContent = note ? 'На доске' : 'На доску';
     }).catch(() => { /* Pinning will check the current board again. */ });
 }
 
 async function pinApplicationFromButton(button, source) {
     if (button.disabled || !source || !window.investigationBoard) return;
     button.disabled = true;
-    try { await window.investigationBoard.openFromApplication(source); }
+    try {
+        await window.investigationBoard.openFromApplication(source);
+        // The user stays in the same folder or document after pinning.
+        if (button.id !== 'applicationBoardBtn' || applicationBoardSource === source) {
+            button.textContent = 'На доске';
+        }
+    }
     catch (error) { alert(error.message); }
     finally { button.disabled = !!button.hidden; }
 }
@@ -1620,7 +1626,7 @@ async function openApplicationFolder(addressId, number, fallbackUrl = '', briefi
             button.addEventListener('click', () => pinApplicationFromButton(button, source));
             window.investigationBoard.findApplication(source).then(note => {
                 if (applicationFolderSource !== folderSource) return;
-                const label = note ? 'Найти на доске' : 'На доску';
+                const label = note ? 'На доске' : 'На доску';
                 button.textContent = label;
                 button.setAttribute('aria-label', `${label}: ${displayApplicationFileName(files[index], index)}`);
             }).catch(() => {});

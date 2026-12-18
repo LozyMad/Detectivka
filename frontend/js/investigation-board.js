@@ -373,10 +373,7 @@
       if (!noteById(note.id)) state.notes.push(note);
       render();
     }
-    closeApplicationFolder();
-    clearSelection();
-    $('board-tab').click();
-    await show(note.id);
+    // Pin without closing the journal's viewer or changing its current file.
     status('Приложение на доске');
     return note;
   }
