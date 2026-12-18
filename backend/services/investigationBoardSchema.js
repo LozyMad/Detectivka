@@ -1,7 +1,7 @@
 // Application cards share the board's positions, comments and threads. Negative
 // address_id values remain reserved for cards that are not location stickers.
 async function init({ db, query, postgres }) {
-  const fields = { application_address_id: 'INTEGER', application_number: 'INTEGER',
+  const fields = { width: 'INTEGER', height: 'INTEGER', application_address_id: 'INTEGER', application_number: 'INTEGER',
     application_file_id: "TEXT NOT NULL DEFAULT ''", application_file_type: "TEXT NOT NULL DEFAULT ''" };
   if (postgres) {
     for (const [name, type] of Object.entries(fields)) {
@@ -25,3 +25,4 @@ async function init({ db, query, postgres }) {
 }
 
 module.exports = { init };
+

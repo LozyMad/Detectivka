@@ -53,6 +53,25 @@ async function fixture(t) {
 }
 const source = { address_id: 50, number: 4, comment: '', color: 'blue' };
 
+test('material resize persists, stays scoped to room and scenario and survives editing and moving', async t => {
+  const { request } = await fixture(t);
+  const created = await (await request('/notes/application', { ...source, file_id: 'photo.jpg' })).json();
+  const id = created.note.id;
+  const size = { width: 520, height: 610 };
+  assert.equal((await request(`/notes/${id}/size`, size, 'PATCH', 17)).status, 404);
+  for (const bad of [{ width: -1, height: 500 }, { width: 520.5, height: 500 }, { width: 520, height: 9999 }]) {
+    assert.equal((await request(`/notes/${id}/size`, bad, 'PATCH')).status, 400);
+  }
+  assert.equal((await request(`/notes/${id}/size`, size, 'PATCH')).status, 200);
+  await request(`/notes/${id}`, { comment: 'Длинный комментарий', color: 'blue' }, 'PATCH');
+  await request(`/notes/${id}/position`, { x: 1200, y: 800 }, 'PATCH');
+  const note = (await (await request()).json()).notes.find(note => note.id === id);
+  assert.equal(note.width, 520); assert.equal(note.height, 610);
+  assert.equal(note.comment, 'Длинный комментарий'); assert.equal(note.x, 1200);
+  const free = await (await request('/notes/free', { title: 'Заметка', comment: '', color: 'yellow' })).json();
+  assert.equal((await request(`/notes/${free.note.id}/size`, size, 'PATCH')).status, 400, 'ordinary stickers cannot be resized');
+});
+
 test('migration preserves old notes; application cards coexist with location and free notes, retain source and cannot be duplicated', async t => {
   const { request, Board } = await fixture(t);
   const created = await request('/notes/application', source);
@@ -161,13 +180,32 @@ function boardBrowser(fetcher) {
   b.load('frontend/js/game-session.js'); b.load('frontend/js/game.js');
   const code = fs.readFileSync('frontend/js/investigation-board.js', 'utf8').replace(
     'window.investigationBoard = { show, openFromTrip, hide: clearSelection };',
-    'window.investigationBoard = { show, openFromTrip, hide: clearSelection, state, init, activateNote, selectNote, openDialog, openNoteApplication, saveDialog, threadPoints };');
+    'window.investigationBoard = { show, openFromTrip, hide: clearSelection, state, init, activateNote, selectNote, openDialog, openNoteApplication, saveDialog, threadPoints, resizedDimensions, fileMediaHeight, noteWidth, noteHeight };');
   vm.runInContext(code, b.context);
   b.board = b.window.investigationBoard; b.board.init();
   b.element('board-tab').click = () => {};
   return b;
 }
 const json = data => new Response(JSON.stringify(data));
+
+test('materials show only the document, resize proportionally, and ordinary stickers have fixed dimensions', () => {
+  const b = boardBrowser(() => json({ notes: [], links: [] }));
+  const note={id:8,application_file_id:'photo.jpg',application_file_type:'image/jpeg',width:300,height:1200};
+  b.board.state.notes=[note]; b.board.filePreviewReady(8,.75);
+  assert.equal(b.board.noteHeight(note),429,'old caption height is ignored');
+  assert.doesNotMatch(b.element('boardNotes').innerHTML,/board-file-caption|board-caption-resize|board-note-title|board-note-comment/);
+  assert.match(b.element('boardNotes').innerHTML,/Изменить размер материала/);
+  for(const [dx,dy] of [[150,0],[0,200],[150,200]]) {
+    const size=b.board.resizedDimensions(note,300,429,dx,dy),next={...note,...size};
+    assert.ok(size.width>300);assert.ok(Math.abs(size.width/b.board.fileMediaHeight(next)-.75)<.001);
+    assert.equal(b.board.noteHeight(next),29+b.board.fileMediaHeight(next));
+  }
+  const ordinary={id:9,width:600,height:900};
+  assert.equal(b.board.noteWidth(ordinary),300);assert.equal(b.board.noteHeight(ordinary),300);
+  b.board.state.notes=[ordinary]; b.board.activateNote(9);
+  assert.doesNotMatch(b.element('boardNotes').innerHTML,/board-note-resize/);
+  assert.match(b.element('boardNotes').innerHTML,/board-note-edit/);
+});
 
 test('player pins once and selects the card for threads; documents open only through its menu', async () => {
   let notes = [];
@@ -263,7 +301,7 @@ test('menu opens the exact file and preserves an unsaved comment when returning 
   assert.equal(b.element('boardNoteComment').value, 'Черновик комментария');
 });
 
-test('file comments replace the link button and saving preserves the hidden color', async () => {
+test('file comments remain stored but are not rendered below materials', async () => {
   const note = { id: 9, address_id: -1, application_address_id: 50, application_number: 4, application_file_id: 'photo.jpg',
     color: 'blue', title: 'Фото', x: 950, y: 600, comment: '' };
   let saved;
@@ -276,8 +314,8 @@ test('file comments replace the link button and saving preserves the hidden colo
   assert.equal(saved.color, 'blue');
   assert.equal(saved.comment, 'Сверить даты\n<img src=x onerror=alert(1)>');
   const html = b.element('boardNotes').innerHTML;
-  assert.match(html, /board-file-caption/);
-  assert.match(html, /Сверить даты\n&lt;img/);
+  assert.doesNotMatch(html, /board-file-caption/);
+  assert.doesNotMatch(html, /Сверить даты/);
   assert.doesNotMatch(html, /board-application-link|Связать<|<img src=x/);
   b.board.openDialog({ note: { id: 10, address_id: 50, title: 'Локация', color: 'green' } });
   assert.equal(b.element('boardNoteColorPicker').hidden, false);
@@ -367,7 +405,7 @@ test('file surfaces follow their image proportions while threads keep meeting th
   b.board.state.notes = [note];
   b.board.filePreviewReady(5, .75);
   assert.match(b.element('boardNotes').innerHTML, /--file-width:calc\(207px/);
-  assert.match(b.element('boardNotes').innerHTML, /board-file-caption/);
+  assert.doesNotMatch(b.element('boardNotes').innerHTML, /board-file-caption/);
   assert.match(b.element('boardFasteners').innerHTML, /board-file-fastener/);
   const pin = b.board.threadPoints(note, { id: 6, x: 1400, y: 600 })[0];
   const angle = -1.35 * Math.PI / 180;

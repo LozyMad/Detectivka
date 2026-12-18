@@ -232,6 +232,31 @@ async function test() {
   assert.equal(board.state.notes[0].color, 'orange', 'rendering preserves saved legacy notes');
   assert.equal(board.state.notes[1].color, 'mint');
   assert.match(element('boardFasteners').innerHTML, /class="board-note-fastener"/, 'the cropped pushpins render above threads');
+  board.hide();
+  const resizeTarget = { closest: selector => selector === '.board-note-resize' ? {} : selector === '.investigation-note' ? a : null };
+  board.state.zoom = .5;
+  Object.assign(board.state.notes[0], { application_number: 4, application_address_id: 50, application_file_id: 'photo.jpg', width: 300, height: 229 });
+  const originalX = board.state.notes[0].x;
+  await pointer('pointerdown', 1, 100, 200, resizeTarget);
+  await pointer('pointermove', 1, 200, 260, resizeTarget); paintFrame();
+  await pointer('pointerup', 1, 200, 260, resizeTarget);
+  const resized = board.state.notes[0];
+  assert.ok(resized.width > 490 && resized.height > 350, 'size follows the pointer at half zoom');
+  assert.equal(resized.x, originalX, 'resizing never moves the note');
+  assert.ok(requests.some(r => r.url === '/api/game/board/notes/10/size' && r.data.width === resized.width));
+  const savedWidth = resized.width, savedHeight = resized.height;
+  await pointer('pointerdown', 1, 100, 200, resizeTarget);
+  await pointer('pointermove', 1, 200, 300, resizeTarget); paintFrame();
+  await pointer('pointercancel', 1, 200, 300, resizeTarget);
+  assert.equal(resized.width, savedWidth); assert.equal(resized.height, savedHeight);
+  Object.assign(resized, { application_number: 4, application_address_id: 50, application_file_id: 'photo.jpg' });
+  const opened = [];
+  sandbox.openApplicationFolder = (...args) => opened.push(args);
+  await tap(a); assert.equal(opened.length, 0, 'single tap still selects for threads');
+  await tap(a); assert.equal(opened.length, 1, 'double tap opens the document');
+  assert.deepEqual(opened[0], [50, 4, '', false, 'photo.jpg']);
+  assert.equal(board.state.pendingLink, null, 'opening clears the pending thread');
   console.log('PASS: link toggling, deletion without confirmation, failure recovery, coalesced drag frames, thread reuse, drag/save, pushpin drag/tap, pinch anchor, rotation, overview refit and cancellation');
 }
 test().catch(error => { console.error(error); process.exitCode = 1; });
+

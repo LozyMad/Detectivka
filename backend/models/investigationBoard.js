@@ -50,7 +50,8 @@ async function findByApplication(roomId, scenarioId, addressId, number, fileId =
   return note || null;
 }
 
-const noteHeight = note => note.application_file_id ? 440 : 300;
+const noteHeight = note => Number(note.height) || (note.application_file_id ? 440 : 300);
+const noteWidth = note => Number(note.width) || 300;
 
 function nextPosition(notes, data) {
   // A grid starts near the centre; occupied cells are skipped without stacking notes.
@@ -63,7 +64,7 @@ function nextPosition(notes, data) {
         const x = 950 + col * stepX;
         const y = 600 + row * stepY;
         if (x < 100 || y < 100) continue;
-        if (notes.every(note => x + 320 <= note.x || Number(note.x) + 320 <= x ||
+        if (notes.every(note => x + noteWidth(data) + 20 <= note.x || Number(note.x) + noteWidth(note) + 20 <= x ||
           y + noteHeight(data) + 20 <= note.y || Number(note.y) + noteHeight(note) + 20 <= y)) {
           return { x, y };
         }
@@ -122,6 +123,14 @@ async function moveNote(roomId, scenarioId, id, x, y) {
   return result.changes ? getNote(roomId, scenarioId, id) : null;
 }
 
+async function resizeNote(roomId, scenarioId, id, width, height) {
+  const sql = postgres
+    ? 'UPDATE investigation_notes SET width = $1, height = $2, updated_at = CURRENT_TIMESTAMP WHERE room_id = $3 AND scenario_id = $4 AND id = $5'
+    : 'UPDATE investigation_notes SET width = ?, height = ?, updated_at = CURRENT_TIMESTAMP WHERE room_id = ? AND scenario_id = ? AND id = ?';
+  const result = await run(sql, [width, height, roomId, scenarioId, id]);
+  return result.changes ? getNote(roomId, scenarioId, id) : null;
+}
+
 async function deleteNote(roomId, scenarioId, id) {
   const target = await getNote(roomId, scenarioId, id);
   if (!target) return false;
@@ -149,4 +158,4 @@ async function deleteLink(roomId, scenarioId, id) {
   return result.changes > 0;
 }
 
-module.exports = { list, getNote, findByAddress, findByApplication, createNote, createFreeNote, updateNote, moveNote, deleteNote, createLink, findLink, deleteLink };
+module.exports = { list, getNote, findByAddress, findByApplication, createNote, createFreeNote, updateNote, moveNote, resizeNote, deleteNote, createLink, findLink, deleteLink };

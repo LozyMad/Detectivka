@@ -244,8 +244,6 @@ body.board-open #board {
 .board-file-preview { display: flex; align-items: center; justify-content: center; width: 100%; height: var(--file-media-height); margin: 0; overflow: hidden; background: transparent; color: #675a47; text-align: center; font: calc(12px * var(--board-zoom, 1))/1.3 Arial, sans-serif; }
 .board-file-preview img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .board-file-preview.is-loading { background: #eee5d3; color: #67553b; border: 1px solid #bba887; }
-.board-file-caption { display: block; height: calc(105px * var(--board-zoom, 1)); padding: calc(10px * var(--board-zoom, 1)) calc(12px * var(--board-zoom, 1)); background: #fffaf0; }
-.board-file-caption .board-note-comment { margin-top: calc(8px * var(--board-zoom, 1)); font-size: calc(12px * var(--board-zoom, 1)); line-height: 1.3; -webkit-line-clamp: 2; }
 .investigation-note.board-file .board-note-title { font-size: calc(14px * var(--board-zoom, 1)); -webkit-line-clamp: 1; }
 .investigation-note.board-file .board-note-address { margin-top: calc(4px * var(--board-zoom, 1)); padding-bottom: 0; border: 0; font-size: calc(10px * var(--board-zoom, 1)); -webkit-line-clamp: 1; }
 .board-file .board-note-edit { top: calc(37px * var(--board-zoom, 1)); right: calc(8px * var(--board-zoom, 1)); }
@@ -575,3 +573,11 @@ body.board-touch-header #boardTimerHost .badge { min-width: 0; font-size: .72rem
   .board-link-tip { margin: 6px 10px; padding: 8px 10px; font-size: 13px; gap: 8px; }
   body.board-touch-header .board-status, body.board-landscape-header .board-status { position: static; }
 }
+
+
+/* Material cards preserve image proportions while their corner is resized. */
+.investigation-note { width: var(--note-width, calc(300px * var(--board-zoom, 1))); height: var(--note-height, calc(300px * var(--board-zoom, 1))); transform-origin: 50% calc(150px * var(--board-zoom, 1)); }
+.board-file { width: var(--file-width); height: var(--file-card-height); }
+.board-note-resize { position: absolute; right: calc(12px * var(--board-zoom, 1)); bottom: calc(10px * var(--board-zoom, 1)); width: max(24px, calc(28px * var(--board-zoom, 1))); height: max(24px, calc(28px * var(--board-zoom, 1))); padding: 0; border: 0; border-radius: 4px; background: #fff7dbb8; color: #715238; cursor: nwse-resize; touch-action: none; z-index: 7; font: 20px/1 Arial, sans-serif; }
+.board-note-resize:hover, .board-note-resize:focus-visible { background: #fff6cf; outline: 2px solid #a87b4c; }
+

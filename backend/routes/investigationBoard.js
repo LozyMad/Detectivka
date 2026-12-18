@@ -178,6 +178,20 @@ router.patch('/notes/:id/position', wrap(async (req, res) => {
   res.json({ note });
 }));
 
+router.patch('/notes/:id/size', wrap(async (req, res) => {
+  const id = positiveId(req.params.id);
+  const { width, height } = req.body || {};
+  if (!id || !Number.isInteger(width) || !Number.isInteger(height) || width < 180 || width > 1000 || height < 180 || height > 2400) {
+    return res.status(400).json({ error: 'Некорректный размер стикера' });
+  }
+  const existing = await Board.getNote(...context(req), id);
+  if (!existing) return res.status(404).json({ error: 'Стикер не найден' });
+  if (!existing.application_file_id) return res.status(400).json({ error: 'Размер обычного стикера не меняется' });
+  const note = await Board.resizeNote(...context(req), id, width, height);
+  if (!note) return res.status(404).json({ error: 'Стикер не найден' });
+  res.json({ note });
+}));
+
 router.delete('/notes/:id', wrap(async (req, res) => {
   const id = positiveId(req.params.id);
   if (!id) return res.status(400).json({ error: 'Некорректный стикер' });
@@ -216,3 +230,4 @@ router.delete('/links/:id', wrap(async (req, res) => {
 }));
 
 module.exports = router;
+

@@ -12,6 +12,9 @@
     pendingLink: null, connecting: false, editing: null, trip: null, free: false, centred: false, fitView: false, statusTimer: null, revision: 0 };
   let loadPromise = null;
   let positionDrain = null;
+  let sizeDrain = null;
+  const pendingSizes = new Map();
+  let lastApplicationTap = null;
   let viewportSize = null;
   let resizeFitFrame = null;
   const pendingPositions = new Map();
@@ -23,9 +26,16 @@
   const fileRatios = new Map();
   const ratioKey = note => `${note.id}:${note.application_file_id}`;
   const fileRatio = note => fileRatios.get(ratioKey(note)) || (note.application_file_type === 'application/pdf' ? .707 : 1.5);
-  const noteWidth = note => note?.application_file_id ? Math.min(300, 276 * fileRatio(note)) : 300;
-  const fileMediaHeight = note => noteWidth(note) / fileRatio(note);
-  const noteHeight = note => note?.application_file_id ? 29 + fileMediaHeight(note) + 105 : 300;
+  const noteWidth = note => note?.application_file_id ? Number(note.width) || Math.min(300, 276 * fileRatio(note)) : 300;
+  const fileMediaHeight = note => Math.min(1266, noteWidth(note) / fileRatio(note));
+  const noteHeight = note => note?.application_file_id ? 29 + fileMediaHeight(note) : 300;
+  function resizedDimensions(note, width, height, dx, dy) {
+    if (!note.application_file_id) return { width: 300, height: 300 };
+    const ratio = fileRatio(note);
+    const delta = Math.abs(dx) >= Math.abs(dy * ratio) ? dx : dy * ratio;
+    const nextWidth = Math.min(1000, Math.max(180, Math.round(width + delta)));
+    return { width: nextWidth, height: Math.round(29 + fileMediaHeight({ ...note, width: nextWidth })) };
+  }
   const matchesApplication = (note, source) => isApplication(note) &&
     Number(note.application_address_id) === (source.briefing ? 0 : Number(source.address_id)) &&
     Number(note.application_number) === (source.briefing ? 0 : Number(source.number)) &&
@@ -115,17 +125,18 @@
       const title = `<strong class="board-note-title">${escape(note.title)}</strong>`;
       const address = note.address_label ? `<small class="board-note-address">${escape(note.address_label)}</small>` : '';
       const comment = `<span class="board-note-comment">${escape(note.comment || (isApplication(note) ? 'Без комментария' : 'Без заметки'))}</span>`;
-      return `<article class="investigation-note ${isApplication(note) ? 'board-application' : ''} ${note.application_file_id ? 'board-file' : ''} ${state.pendingLink === Number(note.id) ? 'is-connecting' : ''}"
+      return `<article class="investigation-note ${isApplication(note) ? 'board-application' : ''} ${note.application_file_id ? 'board-file' : ''} ${note.application_file_id && note.width ? 'is-resized' : ''} ${state.pendingLink === Number(note.id) ? 'is-connecting' : ''}"
         data-id="${Number(note.id)}" data-color="${paperColor(note.color)}" data-file-type="${escape(note.application_file_type || '')}" tabindex="0" role="button"
         aria-label="${isApplication(note) ? 'Выбрать приложение:' : 'Выбрать стикер:'} ${escape(note.title)}" aria-pressed="${state.pendingLink === Number(note.id)}"
-        style="left:${scaledLength(note.x)};top:${scaledLength(note.y)};--note-tilt:${tilt}deg;${note.application_file_id ? `--file-width:${scaledLength(noteWidth(note))};--file-media-height:${scaledLength(fileMediaHeight(note))};--file-card-height:${scaledLength(noteHeight(note))}` : ''}">
-          <button type="button" class="board-note-edit" title="Редактировать стикер" aria-label="Редактировать стикер: ${escape(note.title)}">⋯</button>
+        style="left:${scaledLength(note.x)};top:${scaledLength(note.y)};--note-width:${scaledLength(noteWidth(note))};--note-height:${scaledLength(noteHeight(note))};--note-tilt:${tilt}deg;${note.application_file_id ? `--file-width:${scaledLength(noteWidth(note))};--file-media-height:${scaledLength(fileMediaHeight(note))};--file-card-height:${scaledLength(noteHeight(note))}` : ''}">
+          ${!isApplication(note) ? `<button type="button" class="board-note-edit" title="Редактировать стикер" aria-label="Редактировать стикер: ${escape(note.title)}">⋯</button>` : ''}
           <span class="board-note-body">
             ${note.application_file_id ? `<span class="board-file-preview is-loading" data-board-preview-id="${Number(note.id)}" data-file-id="${escape(note.application_file_id)}"><span>Загрузка превью…</span></span>
-              <span class="board-file-caption">${title}${address}${comment}</span>` :
+` :
               `${isApplication(note) ? '<span class="board-application-kind"><i class="far fa-folder-open" aria-hidden="true"></i> Материалы дела</span>' : ''}
               ${title}${address}${comment}`}
           </span>
+          ${note.application_file_id ? '<button type="button" class="board-note-resize" aria-label="Изменить размер материала" title="Потяните, чтобы изменить размер материала">◢</button>' : ''}
         </article>`;
     }).join('');
     window.boardApplicationPreviews?.render(state.notes);
@@ -217,6 +228,7 @@
     if (loadPromise) return loadPromise;
     loadPromise = (async () => {
       if (positionDrain) await positionDrain;
+      if (sizeDrain) await sizeDrain;
       const revision = state.revision;
       const data = await request('');
       if (!Array.isArray(data.notes) || !Array.isArray(data.links)) throw new Error('Не удалось прочитать доску. Попробуйте открыть её снова.');
@@ -255,6 +267,34 @@
       if (pendingPositions.size) return drainPositions();
     });
     return positionDrain;
+  }
+
+  function saveSize(note) {
+    pendingSizes.set(Number(note.id), { width: note.width, height: note.height });
+    if (sizeDrain) return sizeDrain;
+    sizeDrain = (async () => {
+      while (pendingSizes.size) {
+        const [id, target] = pendingSizes.entries().next().value;
+        try {
+          await request(`/notes/${id}/size`, { method: 'PATCH', body: JSON.stringify(target) });
+        } catch (error) { status(`Размер не подтверждён: ${error.message}`, true); }
+        if (pendingSizes.get(id) === target) pendingSizes.delete(id);
+      }
+    })().finally(() => { sizeDrain = null; });
+    return sizeDrain;
+  }
+
+  function activatePointerNote(id) {
+    const note = noteById(id);
+    const now = Date.now();
+    if (isApplication(note) && lastApplicationTap?.id === id && now - lastApplicationTap.time < 400 && !state.connecting) {
+      lastApplicationTap = null;
+      clearSelection();
+      openApplicationFolder(note.application_address_id, note.application_number, '', Number(note.application_number) === 0, note.application_file_id || '');
+      return;
+    }
+    lastApplicationTap = isApplication(note) && !state.pendingLink ? { id, time: now } : null;
+    activateNote(id);
   }
 
   function centerOn(note) {
@@ -406,7 +446,7 @@
       if (state.editing) {
         ({ note } = await request(`/notes/${state.editing.id}`, { method: 'PATCH', body: JSON.stringify(fields) }));
         state.revision++;
-        state.notes = state.notes.map(item => Number(item.id) === Number(note.id) ? { ...note, x: item.x, y: item.y } : item);
+        state.notes = state.notes.map(item => Number(item.id) === Number(note.id) ? { ...note, x: item.x, y: item.y, width: item.width, height: item.height } : item);
         closeDialog();
         render();
         status('Стикер обновлён');
@@ -552,6 +592,16 @@
     function paintNote() {
       if (!gesture?.note || !gesture.moved) return;
       const { note, element, noteX, noteY } = gesture;
+      if (gesture.type === 'size') {
+        element.classList.add('is-resized');
+        element.style.setProperty('--note-width', scaledLength(noteWidth(note)));
+        element.style.setProperty('--note-height', scaledLength(noteHeight(note)));
+        element.style.setProperty('--file-width', scaledLength(noteWidth(note)));
+        element.style.setProperty('--file-media-height', scaledLength(fileMediaHeight(note)));
+        element.style.setProperty('--file-card-height', scaledLength(noteHeight(note)));
+        updateDimensions(); renderFasteners(); moveThreads(Number(note.id));
+        return;
+      }
       element.style.transform = `translate3d(${(note.x - noteX) * state.zoom}px, ${(note.y - noteY) * state.zoom}px, 0) rotate(var(--note-tilt))`;
       // Grow the cork only when needed, rather than forcing board layout on every move.
       if (Number(note.x) + 450 > state.width || Number(note.y) + noteHeight(note) + 120 > state.height) updateDimensions();
@@ -575,6 +625,7 @@
     function restoreNote() {
       if (!gesture?.note) return;
       flushNoteFrame(false);
+      if (gesture.type === 'size') { gesture.note.width = gesture.previousWidth; gesture.note.height = gesture.previousHeight; }
       gesture.note.x = gesture.noteX;
       gesture.note.y = gesture.noteY;
       render();
@@ -601,9 +652,10 @@
         ? document.querySelector(`#boardNotes .investigation-note[data-id="${Number(fastener.dataset.noteId)}"]`)
         : event.target.closest('.investigation-note');
       const note = element && noteById(element.dataset.id);
-      gesture = { type: note ? 'note' : 'pan', start: point(event), moved: false,
+      gesture = { type: note ? (note.application_file_id && event.target.closest('.board-note-resize') ? 'size' : 'note') : 'pan', start: point(event), moved: false,
         left: viewport.scrollLeft, top: viewport.scrollTop, element, note,
-        noteX: Number(note?.x), noteY: Number(note?.y), zoom: state.zoom };
+        noteX: Number(note?.x), noteY: Number(note?.y), zoom: state.zoom,
+        width: noteWidth(note), height: noteHeight(note), previousWidth: note?.width, previousHeight: note?.height };
     });
     viewport.addEventListener('pointermove', event => {
       if (!pointers.has(event.pointerId) || !gesture) return;
@@ -627,8 +679,17 @@
       state.fitView = false;
       if (gesture.note) {
         const note = gesture.note;
+        lastApplicationTap = null;
+        if (gesture.type === 'size') {
+          // Rotate the pointer delta into the paper's axes, then remove board zoom.
+          const angle = noteTilt(note.id) * Math.PI / 180;
+          Object.assign(note, resizedDimensions(note, gesture.width, gesture.height,
+            (dx * Math.cos(angle) + dy * Math.sin(angle)) / gesture.zoom,
+            (-dx * Math.sin(angle) + dy * Math.cos(angle)) / gesture.zoom));
+        } else {
         note.x = Math.min(20000, Math.max(0, Math.round(gesture.noteX + dx / gesture.zoom)));
         note.y = Math.min(20000, Math.max(0, Math.round(gesture.noteY + dy / gesture.zoom)));
+        }
         if (noteFrame === null) noteFrame = requestAnimationFrame(() => {
           noteFrame = null;
           paintNote();
@@ -665,11 +726,12 @@
         completed?.element?.classList.remove('is-dragging');
         if (completed && !cancelled) {
           if (!completed.moved) {
-            if (completed.note) activateNote(Number(completed.note.id));
+            if (completed.note && completed.type !== 'size') activatePointerNote(Number(completed.note.id));
             else clearSelection();
           } else if (completed.note) {
             const note = completed.note;
-            await savePosition(note);
+            if (completed.type === 'size') await saveSize(note);
+            else await savePosition(note);
           }
         }
       }
@@ -712,6 +774,19 @@
       if (button) { clearSelection(); openDialog({ note: noteById(button.closest('.investigation-note').dataset.id) }); }
     });
     $('boardNotes').addEventListener('keydown', event => {
+      if (event.target.closest('.board-note-resize')) {
+        const delta = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[event.key];
+        if (!delta) return;
+        event.preventDefault();
+        const note = noteById(event.target.closest('.investigation-note').dataset.id);
+        state.revision++;
+        if (!note?.application_file_id) return;
+        Object.assign(note, resizedDimensions(note, noteWidth(note), noteHeight(note), ...delta));
+        render();
+        document.querySelector(`#boardNotes .investigation-note[data-id="${Number(note.id)}"] .board-note-resize`)?.focus();
+        saveSize(note);
+        return;
+      }
       if (event.target.classList.contains('investigation-note') && (event.key === 'Enter' || event.key === ' ')) {
         event.preventDefault();
         const id = Number(event.target.dataset.id);
@@ -751,10 +826,12 @@
       card.style.setProperty('--file-width', scaledLength(noteWidth(note)));
       card.style.setProperty('--file-media-height', scaledLength(fileMediaHeight(note)));
       card.style.setProperty('--file-card-height', scaledLength(noteHeight(note)));
+      card.style.setProperty('--note-width', scaledLength(noteWidth(note)));
+      card.style.setProperty('--note-height', scaledLength(noteHeight(note)));
       updateDimensions(); renderThreads(); renderFasteners();
     } else render();
     if (state.fitView) fitNotes();
   };
-  window.investigationBoard.refresh = async () => { if (state.editing || state.pendingLink || state.connecting || positionDrain || pendingPositions.size || document.querySelector('.is-dragging')) return; return load(true); };
+  window.investigationBoard.refresh = async () => { if (state.editing || state.pendingLink || state.connecting || positionDrain || sizeDrain || pendingSizes.size || pendingPositions.size || document.querySelector('.is-dragging')) return; return load(true); };
   document.addEventListener('DOMContentLoaded', init);
 })();
