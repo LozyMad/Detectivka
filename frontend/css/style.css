@@ -1,5 +1,6 @@
 /* Лондонский нуар - Основные цвета */
 :root {
+  color-scheme: only light;
     --noir-dark: #1a1a1a;
     --noir-darker: #0d0d0d;
     --noir-gray: #2d2d2d;

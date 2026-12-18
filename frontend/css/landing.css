@@ -1,7 +1,7 @@
 @charset "UTF-8";
 
 :root {
-  color-scheme: dark;
+  color-scheme: only light;
   --background: #0c0908;
   --surface: #1a1411;
   --text: #f3e8d8;

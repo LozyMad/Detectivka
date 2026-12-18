@@ -1,7 +1,7 @@
 /* Detective archive: the same warm noir palette and typography as the landing page. */
 @import url('./site-fonts.css');
 :root {
-  color-scheme: dark;
+  color-scheme: only light;
   --bg: #0c0908;
   --panel: #1a1411;
   --raised: #261d17;

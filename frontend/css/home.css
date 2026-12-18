@@ -1,5 +1,6 @@
 /* Основные стили */
 :root {
+  color-scheme: only light;
   --paper: #f2eee5;
   --ink: #171716;
   --muted: #605c54;
