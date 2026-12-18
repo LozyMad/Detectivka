@@ -6,7 +6,7 @@ async function applyWindowCaseBranding(transaction) {
   const cover = '/assets/home/window-case-demo.webp?v=20261218-witness';
   await transaction(async query => {
     await query(
-      "UPDATE player_products SET title=$1, cover=$2 WHERE id='window-case' AND (title<>$1 OR cover<>$2)",
+      "UPDATE player_products SET title=$1, cover=$2, difficulty=1 WHERE id='window-case' AND (title<>$1 OR cover<>$2 OR difficulty<>1)",
       [title, cover]
     );
     await query(

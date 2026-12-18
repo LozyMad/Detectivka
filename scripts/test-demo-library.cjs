@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const {browser,flush,loadPlayer}=require('./test-helpers/browser-runtime.cjs');
 const account={id:'qa-player',username:'Детектив'};
-const demo={id:'window-case',title:'Свидетель',description:'Демо-дело',cover:'/assets/home/window-case-demo.webp?v=20261218-witness',price:0,duration_seconds:2700,difficulty:2,max_attempts:3,attempts_left:3,owned:true};
+const demo={id:'window-case',title:'Свидетель',description:'Демо-дело',cover:'/assets/home/window-case-demo.webp?v=20261218-witness',price:0,duration_seconds:2700,difficulty:1,max_attempts:3,attempts_left:3,owned:true};
 
 test('production publishes only the approved existing demo and keeps its actual scenario and content',async()=>{
  const calls=[],module={exports:{}};
@@ -32,7 +32,7 @@ test('the published window case is renamed and gets its new poster within a sing
  await applyWindowCaseBranding(async work=>{transactions++;await work(async(sql,values)=>{calls.push({sql,values});});});
  assert.equal(transactions,1);
  assert.equal(calls.length,2);
- assert.match(calls[0].sql,/SET title=\$1, cover=\$2 WHERE id='window-case'/);
+ assert.match(calls[0].sql,/SET title=\$1, cover=\$2, difficulty=1 WHERE id='window-case'/);
  assert.deepEqual(calls[0].values,[demo.title,demo.cover]);
  assert.match(calls[1].sql,/id=\(SELECT scenario_id FROM player_products WHERE id='window-case'\)/);
  assert.deepEqual(calls[1].values,[demo.title]);
