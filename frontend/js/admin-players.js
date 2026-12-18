@@ -49,7 +49,7 @@
     try{
       if(action==='disable'){await post({action});message('paNotice','ИИ отключён для новых комнат.');await detail('settings',form.dataset.id);return;}
       const rubric=await read(form.elements.rubric,50000);
-      if(action==='enable'){await post({action,rubric});message('paNotice','ИИ-проверка включена для новых комнат «Человек у окна».');await detail('settings',form.dataset.id);return;}
+      if(action==='enable'){await post({action,rubric});message('paNotice','ИИ-проверка включена для новых комнат «Свидетель».');await detail('settings',form.dataset.id);return;}
       const rows=await read(form.elements.samples,50000);
       if(!Array.isArray(rows)||rows.length!==5)throw new Error('Нужно ровно пять контрольных бланков.');
       out.textContent='Проверяю 5 контрольных бланков…';

@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const {browser,flush,loadPlayer}=require('./test-helpers/browser-runtime.cjs');
 const account={id:'qa-player',username:'Детектив'};
-const demo={id:'window-case',title:'Человек у окна',description:'Демо-дело',cover:'/assets/home/window-case-demo.webp',price:0,duration_seconds:2700,difficulty:2,max_attempts:3,attempts_left:3,owned:true};
+const demo={id:'window-case',title:'Свидетель',description:'Демо-дело',cover:'/assets/home/window-case-demo.webp?v=20261218-witness',price:0,duration_seconds:2700,difficulty:2,max_attempts:3,attempts_left:3,owned:true};
 
 test('production publishes only the approved existing demo and keeps its actual scenario and content',async()=>{
  const calls=[],module={exports:{}};
@@ -18,11 +18,24 @@ test('production publishes only the approved existing demo and keeps its actual 
  assert.equal(item.values[2],'Человек у окна');
  assert.equal(item.values[5],0);
  assert.equal(item.values[6],2700);
- assert.equal(item.values[4],demo.cover);
+ assert.equal(item.values[4],'/assets/home/window-case-demo.webp');
  assert.match(item.sql,/ON CONFLICT\(id\) DO NOTHING/);
  const migration=calls.find(c=>c.sql.includes("SET price=1600 WHERE id='borrowed-time'"));
  assert.match(migration.sql,/published=1 AND price=0/);
  assert.equal(migration.values[0],3);
+});
+
+test('the published window case is renamed and gets its new poster within a single catalog transaction',async()=>{
+ const {applyWindowCaseBranding}=require('../backend/services/windowCaseBranding');
+ const calls=[];
+ let transactions=0;
+ await applyWindowCaseBranding(async work=>{transactions++;await work(async(sql,values)=>{calls.push({sql,values});});});
+ assert.equal(transactions,1);
+ assert.equal(calls.length,2);
+ assert.match(calls[0].sql,/SET title=\$1, cover=\$2 WHERE id='window-case'/);
+ assert.deepEqual(calls[0].values,[demo.title,demo.cover]);
+ assert.match(calls[1].sql,/id=\(SELECT scenario_id FROM player_products WHERE id='window-case'\)/);
+ assert.deepEqual(calls[1].values,[demo.title]);
 });
 
 async function playerPage(route,loggedIn=false,slug='window-case'){
@@ -43,7 +56,7 @@ async function playerPage(route,loggedIn=false,slug='window-case'){
 test('guest sees free demo registration and can switch to login without losing the chosen case',async()=>{
  const b=await playerPage('/register');await flush();
  const html=b.element('content').innerHTML;
- assert.match(html,/Играть в дело «Человек у окна» бесплатно/);
+ assert.match(html,/Играть в дело «Свидетель» бесплатно/);
  assert.match(html,/После регистрации.*в вашей библиотеке бесплатно/);
  assert.match(html,/\/account-login\?demo=window-case/);
  assert.equal(b.window.location.href,'');
@@ -51,7 +64,7 @@ test('guest sees free demo registration and can switch to login without losing t
 
 test('old campaign URLs still open the new demo',async()=>{
  const b=await playerPage('/register',false,'borrowed-time');await flush();
- assert.match(b.element('content').innerHTML,/«Человек у окна»/);
+ assert.match(b.element('content').innerHTML,/«Свидетель»/);
  assert.match(b.element('content').innerHTML,/demo=window-case/);
 });
 

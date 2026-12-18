@@ -30,6 +30,7 @@ async function serve() {
   await seedCatalog();
   await database.query("UPDATE player_products SET duration_seconds=1800,cover=$1 WHERE id='window-case'", ['/assets/home/window-case-cover.svg']);
   await seedCatalog();
+  await require('../../backend/services/windowCaseBranding').applyWindowCaseBranding(require('../../backend/services/playerDatabase').transaction);
 
   const app = express();
   app.use(express.json());

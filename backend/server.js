@@ -228,6 +228,7 @@ database.init().then(async () => {
     console.warn('[Demo] Analytics initialization failed', error.message);
   }
   await require('./services/playerCatalogSeed').seedCatalog();
+  await require('./services/windowCaseBranding').applyWindowCaseBranding(require('./services/playerDatabase').transaction);
   require('./services/playerRuntime').cabinet.scoring.aiReviews.start();
   require('./services/playerRuntime').cabinet.scoring.individualReviews.start();
   const { shared } = require('./services/playerRuntime').cabinet;

@@ -76,7 +76,7 @@ test('finished-case feedback: real cabinet, private API, admin authorization and
   assert.equal(await creation.evaluate(d => d.scrollWidth - d.clientWidth), 0);
   await creation.getByRole('button', { name: 'Закрыть' }).click();
   await page.getByRole('button', { name: 'Оценить дело' }).click();
-  await page.getByRole('dialog').getByRole('heading', { name: 'Отзыв: Человек у окна' }).waitFor();
+  await page.getByRole('dialog').getByRole('heading', { name: 'Отзыв: Свидетель' }).waitFor();
   await page.getByRole('heading', { name: 'Оцените расследование' }).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   await page.getByRole('radio', { name: '4 из 5' }).check();
@@ -100,7 +100,7 @@ test('finished-case feedback: real cabinet, private API, admin authorization and
   assert.equal(listed.headers()['cache-control'], 'no-store');
   const { items } = await listed.json();
   assert.equal(items.length, 1);
-  assert.equal(items[0].case_title, 'Человек у окна');
+  assert.equal(items[0].case_title, 'Свидетель');
   for (const [k,v] of Object.entries(payload)) assert.equal(items[0][k], v);
   const apiResult = await (await user.request.get('/api/player/games/'+run.id+'/result')).json();
   assert.doesNotMatch(JSON.stringify(apiResult), /Посоветовали друзья|Это текст/);

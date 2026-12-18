@@ -1868,15 +1868,8 @@ body.dialog-open .mobile-cta {
   align-self: center;
 }
 @media (min-width: 721px) {
-  /* Fill the artwork column even when the case copy makes the row taller. */
   .case-brief-list .brief-card[aria-labelledby="title-window-case"] {
     grid-template-columns: max(26%, 205px) minmax(0, 1fr);
-  }
-  .case-brief-list .brief-card[aria-labelledby="title-window-case"] > .case-poster {
-    align-self: stretch;
-    height: 100%;
-    min-height: 0;
-    object-fit: cover;
   }
 }
 .case-brief-list .brief-paper {

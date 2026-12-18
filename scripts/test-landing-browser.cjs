@@ -163,7 +163,7 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     await page.getByText('Не удалось открыть регистрацию').waitFor();
     await page.click('#retry-load');
     await page.waitForSelector('[data-form=register]');
-    assert.match(await page.textContent('h1'),/Человек у окна/);
+    assert.match(await page.textContent('h1'),/Свидетель/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     await page.close();
   });
@@ -174,7 +174,7 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     await page.goto('/register?demo=window-case');
     await page.click('#reload-player');
     await page.waitForSelector('[data-form=register]');
-    assert.match(await page.textContent('h1'),/Человек у окна/);
+    assert.match(await page.textContent('h1'),/Свидетель/);
     await page.close();
   });
 
@@ -211,7 +211,7 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     assert.equal((await page.request.get(urlPath, { headers:{ Authorization: 'Bearer ' + staff } })).status(),403);
     assert.equal((await page.request.get(urlPath + '?days=90', { headers:{ Authorization: 'Bearer ' + admin } })).status(),400);
     const catalog = await (await page.request.get('/api/player/catalog')).json();
-    assert.equal(catalog.products.find(p => p.id === 'window-case').cover, '/assets/home/window-case-demo.webp');
+    assert.equal(catalog.products.find(p => p.id === 'window-case').cover, '/assets/home/window-case-demo.webp?v=20261218-witness');
     assert.deepEqual(catalog.products.map(p => [p.id, p.scenario_id, p.price, p.duration_seconds]), [
       ['window-case', 3, 0, 2700], ['borrowed-time', 9, 1600, 5400], ['silence', 10, 2000, 7200],
     ]);
