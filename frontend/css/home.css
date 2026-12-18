@@ -746,9 +746,7 @@ body.dialog-open .mobile-cta {
     margin: 21px 0 24px;
   }
   .hero-explanation {
-    font-size: 16px;
-    line-height: 1.8;
-    max-width: 520px;
+    display: none;
   }
   .hero-actions {
     margin-top: 23px;
@@ -1037,8 +1035,7 @@ body.dialog-open .mobile-cta {
       'art'
       'facts'
       'actions'
-      'note'
-      'description';
+      'note';
     gap: 0;
   }
   .hero-copy {
@@ -1077,11 +1074,6 @@ body.dialog-open .mobile-cta {
     grid-area: note;
     text-align: center;
     margin: 0;
-  }
-  .hero-explanation {
-    grid-area: description;
-    margin-top: 24px;
-    margin-bottom: 24px;
   }
 }
 .hero-facts {
@@ -2339,7 +2331,7 @@ body.dialog-open .mobile-cta {
 }
 .final-cta h2 {
   font-size: clamp(60px, 8.5vw, 142px);
-  margin-top: 25px;
+  margin-top: 0;
   line-height: 1.06;
 }
 .final-cta > p:not(.eyebrow):not(.button-note) {
