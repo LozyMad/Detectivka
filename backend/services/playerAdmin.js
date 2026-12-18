@@ -26,7 +26,7 @@ function createPlayerAdmin({query:rawQuery, transaction:rawTransaction, roomSync
   }
   async function account(admin,id,q=query) {
     staff(admin);
-    const row=await one(q,`SELECT a.id,a.username,a.email,a.created_at FROM player_accounts a WHERE a.id=$2 AND (${playerScope(admin)})`,[admin.id,id]);
+    const row=await one(q,`SELECT a.id,a.username,a.email,a.created_at,ph.phone FROM player_accounts a LEFT JOIN player_account_phones ph ON ph.account_id=a.id WHERE a.id=$2 AND (${playerScope(admin)})`,[admin.id,id]);
     if(!row)fail(404,'Игрок не найден или недоступен'); return row;
   }
   async function roomsForAccount(admin,id) {
@@ -36,7 +36,7 @@ function createPlayerAdmin({query:rawQuery, transaction:rawTransaction, roomSync
   }
   async function players(admin,filters={}) {
     staff(admin); const p=paging(filters);
-    const rows=(await query(`SELECT a.id,a.username,a.email,a.created_at,(SELECT COUNT(*) FROM player_runs g JOIN rooms r ON r.id=g.room_id WHERE g.account_id=a.id AND g.is_owner=1 AND (${roomScope(admin)})) AS games_count FROM player_accounts a WHERE (${playerScope(admin)}) ORDER BY a.created_at DESC,a.id`,[admin.id])).rows;
+    const rows=(await query(`SELECT a.id,a.username,a.email,a.created_at,ph.phone,(SELECT COUNT(*) FROM player_runs g JOIN rooms r ON r.id=g.room_id WHERE g.account_id=a.id AND g.is_owner=1 AND (${roomScope(admin)})) AS games_count FROM player_accounts a LEFT JOIN player_account_phones ph ON ph.account_id=a.id WHERE (${playerScope(admin)}) ORDER BY a.created_at DESC,a.id`,[admin.id])).rows;
     // SQLite LOWER/NOCASE handles ASCII only; filter Unicode names after applying access scope.
     const found=rows.filter(a=>(a.username+' '+a.email).toLocaleLowerCase('ru').includes(p.search.toLocaleLowerCase('ru')));
     return {items:found.slice(p.offset,p.offset+p.limit),total:found.length,page:p.page,pages:Math.max(1,Math.ceil(found.length/p.limit)),can_grant:!!superAdmin(admin)};

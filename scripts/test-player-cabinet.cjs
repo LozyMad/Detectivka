@@ -216,8 +216,11 @@ const outsider={id:99,username:'Чужой',is_admin:true,admin_level:'admin'};
 const adminBody=extra=>({request_key:randomUUID(),reason:'Проверка управления',...extra});
 test('admin player search is scoped and never exposes password hashes or session tokens',async t=>{
  const f=await fixture(t);const run=await f.start();
- const list=await f.store.admin.players(chief,{q:'DETECTIVE@EXAMPLE'});assert.equal(list.total,1);assert.equal(list.items[0].id,f.account.account.id);
- const card=await f.store.admin.player(organizer,f.account.account.id);assert.equal(card.account.password_hash,undefined);assert.equal(card.games[0].id,run.room_id);assert.equal(card.products.length,2);
+ const list=await f.store.admin.players(chief,{q:'DETECTIVE@EXAMPLE'});assert.equal(list.total,1);assert.equal(list.items[0].id,f.account.account.id);assert.equal(list.items[0].phone,'+12025550101');
+ const card=await f.store.admin.player(organizer,f.account.account.id);assert.equal(card.account.password_hash,undefined);assert.equal(card.account.phone,'+12025550101');assert.equal(card.games[0].id,run.room_id);assert.equal(card.products.length,2);
+ await f.query('DELETE FROM player_account_phones WHERE account_id=$1',[f.account.account.id]);
+ assert.equal((await f.store.admin.players(chief)).items[0].phone,null);
+ assert.equal((await f.store.admin.player(organizer,f.account.account.id)).account.phone,null);
  assert.equal((await f.store.admin.players(outsider)).total,0);await rejected(f.store.admin.player(outsider,f.account.account.id),404);
  await rejected(f.store.admin.players({id:1,is_admin:false}),403);
 });
