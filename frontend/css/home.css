@@ -2349,6 +2349,35 @@ body.dialog-open .mobile-cta {
   color: #c5c0b5;
   margin-top: 19px;
 }
+@media (min-width: 1181px) {
+  .final-cta {
+    padding-block: 84px;
+  }
+  .final-cta h2 {
+    width: min(100%, 1500px);
+    margin-inline: auto;
+    font-size: clamp(80px, 5.3vw, 118px);
+    line-height: 1.1;
+  }
+  .final-cta > p:not(.eyebrow):not(.button-note) {
+    margin: 30px auto 36px;
+    font-size: 28px;
+    line-height: 1.65;
+  }
+  .final-cta .final-actions {
+    gap: 20px;
+  }
+  .final-cta .final-actions .button {
+    min-height: 80px;
+    min-width: 300px;
+    padding: 22px 38px;
+    font-size: 22px;
+  }
+  .final-cta .button-note {
+    margin-top: 24px;
+    font-size: 18px;
+  }
+}
 .footer {
   padding: 32px var(--gutter);
   display: flex;
