@@ -1,7 +1,7 @@
 'use strict';
 
 const {createYandexGrader}=require('./yandexGrading');
-const {withContext}=require('./fullCaseContext');
+const {supplementGrade}=require('./fullCaseEvidence');
 const normal=value=>String(value||'').toLocaleLowerCase('ru').replace(/ё/g,'е');
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 function caseKind(title,count){
@@ -10,11 +10,6 @@ function caseKind(title,count){
   return null;
 }
 function createFullCaseCalibration({query,grader=createYandexGrader(),candidateGrader,now=Date.now}){
-  const candidate=candidateGrader||createYandexGrader({config:grader.config,fetchImpl:(url,request)=>{
-    const payload=JSON.parse(request.body);
-    payload.instructions=withContext(payload.instructions);
-    return globalThis.fetch(url,{...request,body:JSON.stringify(payload)});
-  }});
   let started=[];
   return async function calibrate(roomId,sample){
     if(!Number.isSafeInteger(roomId)||roomId<1)fail(400,'Некорректный контрольный пример.');
@@ -36,14 +31,18 @@ function createFullCaseCalibration({query,grader=createYandexGrader(),candidateG
     if(started.length>=20)fail(429,'Лимит контрольных прогонов. Повторите через 15 минут.');
     started.push(t);
     const questionId=Number(qs[sample.index].id);
-    const run=async contextual=>{
+    const request={questions:qs,answers};
+    const baseline=grader.grade(request);
+    const candidate=candidateGrader?candidateGrader.grade(request):baseline;
+    const run=async (promise,contextual)=>{
       try{
-        const result=await (contextual?candidate:grader).grade({questions:qs,answers});
-        const entry=result.grades.find(g=>g.question_id===questionId);
-        return {points:entry.grade,review:entry.needs_review,matched:entry.matched};
+        const result=await promise;
+        const raw=result.grades.find(g=>g.question_id===questionId);
+        const entry=contextual?supplementGrade({questions:qs,answers:sample.answers,index:sample.index,entry:raw}):raw;
+        return {points:entry.grade,review:entry.needs_review,matched:entry.matched,...(entry.evidence?{evidence:entry.evidence}:{})};
       }catch(error){return {error:/^AI_[A-Z0-9_]+$/.test(error.code||'')?error.code:'AI_INTERNAL_ERROR'};}
     };
-    const [before,after]=await Promise.all([run(false),run(true)]);
+    const [before,after]=await Promise.all([run(baseline,false),run(candidate,true)]);
     return {rubric:qs[0].ai_rule.version,questions:qs.length,label:sample.label,expected:sample.expected,before,after};
   };
 }

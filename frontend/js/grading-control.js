@@ -21,6 +21,7 @@ form.addEventListener('submit',async e=>{
       if(!response.ok)throw new Error(v.error||'Не удалось выполнить прогон.');
       if(!index)lines.push(v.rubric+' · '+v.questions+' вопросов');
       lines.push(v.label+': '+stamp(v.before)+' → '+stamp(v.after)+'; ожидаем '+v.expected);
+      if(v.after.evidence)lines.push('  Ответ №'+v.after.evidence.answer_number+': «'+v.after.evidence.quote+'»');
       out.textContent=lines.join('\n');
     }
   }catch(error){out.textContent=[...lines,error.message].join('\n');}finally{button.disabled=false;}
