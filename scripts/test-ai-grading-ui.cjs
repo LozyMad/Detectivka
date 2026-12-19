@@ -46,6 +46,22 @@ test('manual review does not promise automatic processing', async () => {
   const count=b.calls.length;await b.clock.advance(10000);assert.equal(b.calls.length,count);
 });
 
+test('waiting results invite players to the cabinet without promising guest history or leaking event results', async()=>{
+ const {waitingCabinet}=await import('../frontend/js/player/waiting-result.mjs');
+ const pending={run:{score:null},scoring:{fee:null,ai_review:{status:'processing'}}};
+ assert.match(waitingCabinet(pending,{signedIn:true}),/href="\/profile"/);
+ assert.match(waitingCabinet(pending,{signedIn:true}),/в истории игр после проверки/);
+ assert.match(waitingCabinet(pending),/будущие прохождения/);
+ assert.equal(waitingCabinet(pending,{test:true}),'');
+ assert.equal(waitingCabinet({...pending,announcement_only:true}), '');
+ assert.equal(waitingCabinet({...pending,cancelled:true}), '');
+ assert.equal(waitingCabinet({scoring:{fee:0}}), '');
+ assert.equal(waitingCabinet({run:{score:1000}}), '');
+ const b=await page(pending);await b.click();assert.match(b.element('player-dialog').innerHTML,/waiting-cabinet/);
+ b.setResult({scoring:{fee:1200,ai_review:{status:'completed'}}});await b.clock.advance(2000);
+ assert.doesNotMatch(b.element('player-dialog').innerHTML,/waiting-cabinet/);
+});
+
 test('closing a pending result stops polling and discards a later response',async()=>{
  const b=await page({run:{score:null},scoring:{fee:null,ai_review:{status:'processing'}}});await b.click();
  const count=b.calls.length;b.element('player-dialog').open=false;b.element('player-dialog').emit('close');

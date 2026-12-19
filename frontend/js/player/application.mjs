@@ -1,3 +1,4 @@
+import { waitingCabinet } from './waiting-result.mjs?v=20261219';
 import { showCaseFeedback } from './case-feedback.mjs?v=cabinet20261219';
 import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219';
 import { bundles, caseDetails, purchaseInterest, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-purchase2';
@@ -349,7 +350,7 @@ export function startPlayer(window) {
       onResult: (r) => {
         dialog.innerHTML =
           '<div class="dialog-heading"><h2 id="dialog-title">Гонорар за расследование</h2><button class="dialog-close" type="button" data-action="close" aria-label="Закрыть">×</button></div>' +
-          window.detektumResults.render(r) +
+          waitingCabinet(r, { signedIn: !!account }) + window.detektumResults.render(r) +
           '<div class="actions">' +
           (r.scoring?.fee == null && !r.cancelled ? button('Обновить результат', 'result', id, true) : '') +
           button('В кабинет', 'close') +
@@ -422,7 +423,7 @@ export function startPlayer(window) {
           ? 'Оценка ответов'
           : 'Гонорар за расследование';
         document.getElementById('room-result-actions').hidden = false;
-        document.getElementById('room-result-content').innerHTML = window.detektumResults.render(r);
+        document.getElementById('room-result-content').innerHTML = waitingCabinet(r, { signedIn: !!account, test }) + window.detektumResults.render(r);
       },
       onError: (error) => {
         document.getElementById('room-result-actions').hidden = false;
@@ -868,7 +869,7 @@ export function startPlayer(window) {
           host.innerHTML =
             '<h2>Расследование завершено</h2><p>Дождитесь объявления результатов организатором.</p>';
         } else {
-          host.innerHTML = window.detektumResults.render(value);
+          host.innerHTML = waitingCabinet(value, { signedIn: true }) + window.detektumResults.render(value);
           if (value.scoring?.fee != null || value.run?.score != null) markResultRead(id);
         }
         document.getElementById('result-retry').hidden = !(value.scoring?.fee == null && !value.cancelled);

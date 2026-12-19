@@ -402,3 +402,11 @@ body:not(.cabinet-page) .footer-cabinet-help { display: none; }
 
 .cabinet-workspace .section-heading h1 { margin: 0; font-size: 30px; font-weight: 600; }
 @media (max-width:760px) { .cabinet-workspace .section-heading h1 { font-size: 25px; } }
+.waiting-cabinet { margin: 0 0 28px; padding: 26px; border: 1px solid var(--accent-soft); border-radius: 12px; background: var(--input); }
+.waiting-cabinet .eyebrow { color: var(--gold); }
+.waiting-cabinet h2 { margin: 10px 0 14px; font-size: clamp(22px,3vw,30px); line-height: 1.3; }
+.waiting-cabinet p { max-width: 560px; margin: 0 0 20px; color: var(--text-secondary); font-size: 14px; }
+@media (max-width:760px) {
+  .waiting-cabinet { padding: 20px; }
+  .waiting-cabinet .button { width: 100%; }
+}
