@@ -123,6 +123,27 @@ test('new and existing accounts receive the free demo in their library without a
  const run=await f.store.start(fresh.account.id,{product_id:'borrowed-time',team_name:'Демо-команда',request_key:randomUUID()});
  const room=await f.roomSync(run.room_id);assert.equal(room.state,'pending');assert.equal(room.duration_seconds,5400);
 });
+test('optional personal details normalize, remain private and can be cleared without changing the phone store', async t=>{
+ const f=await fixture(t);const id=f.account.account.id;const base={username:'Следователь',email:f.account.account.email};
+ const updated=await f.store.updateAccount(id,{...base,phone:'8 (999) 000-12-34',city:' Казань ',telegram:'https://t.me/detective_team/',vk:'vk.ru/detective.test'});
+ assert.equal(updated.account.phone,'+79990001234');assert.equal(updated.account.city,'Казань');assert.equal(updated.account.telegram,'@detective_team');assert.equal(updated.account.vk,'https://vk.com/detective.test');
+ assert.equal((await f.store.authenticate(updated.token)).city,'Казань');
+ assert.deepEqual((await f.query('SELECT phone FROM player_account_phones WHERE account_id=$1',[id])).rows,[{phone:'+79990001234'}]);
+ const other=await f.store.register(f.registration('other-private@example.test'));
+ assert.equal((await f.store.authenticate(other.token)).city,'');
+ assert.equal(JSON.stringify(await f.store.catalog()).includes('detective_team'),false);
+ await f.store.updateAccount(id,{...base,city:'',telegram:'',vk:''});
+ const saved=await f.store.authenticate(updated.token);assert.equal(saved.city,'');assert.equal(saved.telegram,'');assert.equal(saved.vk,'');assert.equal(saved.phone,'+79990001234');
+});
+
+test('invalid optional contacts roll back account edits and do not replace canonical phone or social fields', async t=>{
+ const f=await fixture(t);const id=f.account.account.id;const base={username:'Следователь',email:f.account.account.email};
+ await f.store.updateAccount(id,{...base,city:'Казань',telegram:'@detective_team'});
+ await rejected(f.store.updateAccount(id,{...base,username:'Новое имя',city:'Москва',telegram:'<script>'}),400);
+ await rejected(f.store.updateAccount(id,{...base,username:'Новое имя',city:'Москва',phone:'not a phone'}),400);
+ const saved=await f.store.authenticate(f.account.token);assert.equal(saved.username,'Следователь');assert.equal(saved.city,'Казань');assert.equal(saved.telegram,'@detective_team');assert.equal(saved.phone,'+12025550101');
+});
+
 test('registration requires a valid phone, stores it privately, and preserves login for legacy accounts', async t=>{
  const f=await fixture(t);const email='phone@example.test';const base=f.registration(email);
  for(const phone of [undefined, '', {}, '+111', 'не телефон', '+7 000-00-00', '++12025550101'])
@@ -130,8 +151,9 @@ test('registration requires a valid phone, stores it privately, and preserves lo
  assert.equal((await f.query('SELECT id FROM player_accounts WHERE email=$1',[email])).rows.length,0);
  const {account,token}=await f.store.register({...base,phone:'8 (999) 000-12-34'});
  assert.deepEqual((await f.query('SELECT phone FROM player_account_phones WHERE account_id=$1',[account.id])).rows,[{phone:'+79990001234'}]);
- assert.equal(Object.hasOwn(account,'phone'),false);
- assert.equal(Object.hasOwn(await f.store.authenticate(token),'phone'),false);
+ assert.equal(account.phone,'+79990001234');
+ assert.equal((await f.store.authenticate(token)).phone,'+79990001234');
+ assert.equal(JSON.stringify(await f.store.catalog()).includes('+79990001234'),false);
  await f.query('DELETE FROM player_account_phones WHERE account_id=$1',[f.account.account.id]);
  assert.equal((await f.store.login(f.registration())).account.id,f.account.account.id);
 });

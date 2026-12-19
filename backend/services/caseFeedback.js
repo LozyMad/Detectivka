@@ -71,7 +71,12 @@ function createCaseFeedback({ query }) {
     return { items: rows.slice(0, pageSize), page, has_more: rows.length > pageSize };
   }
 
-  return { status, submit, list };
+  async function submittedRuns(accountId) {
+    await init();
+    const { rows } = await query('SELECT f.run_id FROM player_case_feedback f JOIN player_runs g ON g.id=f.run_id WHERE g.account_id=$1', [accountId]);
+    return new Set(rows.map(row => row.run_id));
+  }
+  return { status, submit, list, submittedRuns };
 }
 
 module.exports = { createCaseFeedback };

@@ -1,4 +1,4 @@
-export async function showCaseFeedback(host, api, id, jump, inDialog = false) {
+export async function showCaseFeedback(host, api, id, jump, inDialog = false, onSubmitted) {
   const request = '/games/' + encodeURIComponent(id) + '/feedback';
   host.hidden = false;
   host.innerHTML = '<p class="muted" role="status">Загружаем форму оценки…</p>';
@@ -67,6 +67,7 @@ export async function showCaseFeedback(host, api, id, jump, inDialog = false) {
           comment: form.elements.comment.value,
         });
         if (host.isConnected) thanks();
+        onSubmitted?.();
       } catch (error) {
         errorBox.textContent = error.message;
         errorBox.hidden = false;

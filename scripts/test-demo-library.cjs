@@ -91,9 +91,9 @@ test('profile shows the free demo inside a distinct library with a play action',
  const b=await playerPage('/profile',true);await flush();
  const html=b.element('content').innerHTML;
  assert.match(html,/id="my-library"/);
- assert.match(html,/Готово к расследованию/);
- assert.match(html,/class="panel next-investigation"/);
- assert.match(html,/Создать комнату/);
+ assert.match(html,/Начните своё первое расследование/);
+ assert.match(html,/class="library-feature feature-start"/);
+ assert.match(html,/data-action="new-game" data-id="window-case">Играть бесплатно/);
  assert.match(html,/45 мин/);
 });
 
@@ -126,4 +126,33 @@ test('catalog discovers an existing room before creation and opens the same paus
   if(controls.length)assert.equal(JSON.parse(controls[0].options.body).action,'resume');
   assert.equal(b.calls.filter(c=>c.url==='/api/player/games').length,0);
  }
+});
+
+test('library next action prioritizes a running game over a lobby and does not start an unowned or exhausted case', async()=>{
+ const {libraryFeature,library}=await import('../frontend/js/player/library.mjs');
+ const pending={id:'lobby',state:'pending',product_id:demo.id,title:demo.title};
+ const running={...pending,id:'running',state:'running',is_owner:true};
+ assert.equal(libraryFeature({products:[demo],games:[pending,running]}).game.id,'running');
+ assert.equal(libraryFeature({products:[{...demo,owned:false}],games:[]}).kind,'discover');
+ assert.equal(libraryFeature({products:[{...demo,attempts_left:0}],games:[]}).kind,'discover');
+ const empty=library({products:[],games:[]},false);
+ assert.match(empty,/Первое дело ещё впереди/);assert.match(empty,/href="\/catalog"/);assert.doesNotMatch(empty,/data-action="new-game"/);
+});
+
+test('a completed unreviewed case prompts a private review; cancelled and reviewed runs do not prompt again', async()=>{
+ const {libraryFeature}=await import('../frontend/js/player/library.mjs');
+ const game={id:'finished',product_id:demo.id,title:demo.title,state:'finished',game_start_time:'2026-12-19T10:00:00Z'};
+ assert.equal(libraryFeature({products:[demo],games:[game]}).kind,'review');
+ assert.equal(libraryFeature({products:[demo],games:[{...game,game_start_time:null}]}).kind,'start');
+ assert.equal(libraryFeature({products:[demo],games:[{...game,feedback:{rating:5}}]}).kind,'discover');
+});
+
+test('the current case appears once by default and remains reachable when filtering the library', async()=>{
+ const {renderLibrary}=await import('../frontend/js/player/library.mjs');
+ const b=browser();const game={id:'same-room',product_id:demo.id,title:demo.title,team_name:'Команда',state:'paused',is_owner:true};
+ const data={products:[demo],games:[game]};
+ renderLibrary(b.document,data,'all','');
+ assert.equal(b.element('library-feature').hidden,false);assert.doesNotMatch(b.element('library-grid').innerHTML,/data-action="enter"/);
+ renderLibrary(b.document,data,'active','');
+ assert.equal(b.element('library-feature').hidden,true);assert.match(b.element('library-grid').innerHTML,/data-action="enter" data-id="same-room"/);assert.doesNotMatch(b.element('library-grid').innerHTML,/data-action="new-game"/);
 });

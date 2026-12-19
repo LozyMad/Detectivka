@@ -25,6 +25,12 @@ function validPhone(value) {
 const publicAccount = account => ({ id: account.id, username: account.username, email: account.email, created_at: account.created_at });
 
 function createPlayerCabinet({ query, transaction, localMode = false, postgres = false, roomSync, remainingSeconds, findTeams, aiGrader }) {
+  const personal = require('./playerPersonal').createPlayerPersonal({ query });
+  const feedbackService = require('./caseFeedback').createCaseFeedback({ query });
+  const accountView = async (account, q = query) => {
+    const phone = (await q('SELECT phone FROM player_account_phones WHERE account_id=$1', [account.id])).rows[0]?.phone || '';
+    return { ...publicAccount(account), phone, ...await personal.read(account.id, q) };
+  };
   const shared = require('./sharedRooms').createSharedRooms({query,transaction,postgres,roomSync,remainingSeconds});
   const scoring=require('./playerScoring').createPlayerScoring({query,transaction,roomSync,aiGrader,postgres});
   const one = async (q, sql, values = []) => (await q(sql, values)).rows[0];
@@ -48,6 +54,7 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
       `CREATE INDEX IF NOT EXISTS idx_player_runs_room ON player_runs(room_id)`
     ];
     for (const sql of statements) await query(sql);
+    await personal.init();
     await shared.init();
     await admin.init();
     await scoring.init();
@@ -65,7 +72,7 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
       const account = {id: uuid(), email, username, created_at: now()};
       await q('INSERT INTO player_accounts (id,email,username,password_hash,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$5)', [account.id,email,username,passwordHash,account.created_at]);
       await q('INSERT INTO player_account_phones (account_id,phone) VALUES ($1,$2)', [account.id,phone]);
-      return { account, token: await insertSession(q, account.id) };
+      return { account: await accountView(account, q), token: await insertSession(q, account.id) };
     });
   }
   async function login(body) {
@@ -78,14 +85,14 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
     return transaction(async q => {
       const current = await one(q, 'SELECT * FROM player_accounts WHERE id=$1', [account.id]);
       if (current.password_hash !== account.password_hash) fail(401, 'Пароль изменён. Войдите снова');
-      return {account: publicAccount(account), token: await insertSession(q, account.id)};
+      return {account: await accountView(account, q), token: await insertSession(q, account.id)};
     });
   }
   async function authenticate(token) {
     if (!token || token.length > 128) fail(401, 'Войдите в личный кабинет');
     const account = await one(query, `SELECT a.* FROM player_accounts a JOIN player_login_sessions s ON s.account_id=a.id WHERE s.token_hash=$1 AND s.expires_at>$2`, [hash(token),now()]);
     if (!account) fail(401, 'Сессия истекла. Войдите снова');
-    return publicAccount(account);
+    return accountView(account);
   }
   async function logout(token) { if (token) await query('DELETE FROM player_login_sessions WHERE token_hash=$1',[hash(token)]); }
   async function updateAccount(accountId, body) {
@@ -100,11 +107,16 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
       const duplicate = await one(q,'SELECT id FROM player_accounts WHERE email=$1 AND id<>$2',[email,accountId]);
       if (duplicate) fail(409,'Этот email уже используется');
       await q('UPDATE player_accounts SET username=$1,email=$2,password_hash=$3 WHERE id=$4',[username,email,changePassword ? await bcrypt.hash(body.new_password,12) : account.password_hash,accountId]);
+      const details = await personal.save(q, accountId, body);
+      if (Object.hasOwn(body, 'phone')) {
+        const phone = body.phone === '' ? '' : validPhone(body.phone);
+        await q('INSERT INTO player_account_phones (account_id,phone) VALUES ($1,$2) ON CONFLICT(account_id) DO UPDATE SET phone=excluded.phone', [accountId,phone]);
+      }
       if (changePassword || email !== account.email) {
         await q('DELETE FROM player_login_sessions WHERE account_id=$1',[accountId]);
         await q('DELETE FROM player_password_resets WHERE account_id=$1',[accountId]);
       }
-      return {account: {...publicAccount(account),username,email},token:await insertSession(q,accountId)};
+      return {account: await accountView({...account,username,email}, q),token:await insertSession(q,accountId)};
     });
   }
   async function requestReset(body) {
@@ -298,6 +310,8 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
   }
   async function profile(accountId){
     const games=await history(accountId);const products=await catalog(accountId);
+    const submitted = await feedbackService.submittedRuns(accountId);
+    for (const game of games) game.feedback = submitted.has(game.id) ? {submitted:true} : null;
     const rankings=await scoring.rankings();const rating=Number(rankings.find(r=>r.id===accountId)?.rating||0);
     return {games,products,bundles:await bundles(),orders:(await query('SELECT id,title,amount,status,created_at FROM player_orders WHERE account_id=$1 ORDER BY created_at DESC',[accountId])).rows,
       stats:{played:games.filter(g=>g.state==='finished'&&g.game_start_time).length,purchased:products.filter(p=>p.owned&&p.price>0).length,rating,rank:rating>0?1+rankings.filter(r=>Number(r.rating)>rating).length:null,total_players:rankings.length},local_mode:localMode};

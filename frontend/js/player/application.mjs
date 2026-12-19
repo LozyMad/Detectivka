@@ -1,7 +1,7 @@
-import { showCaseFeedback } from './case-feedback.mjs?v=cabinet-feedback2';
-import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=mandatory-phone1';
-import { bundles, caseDetails, catalog, checkout, renderCatalog } from './library.mjs';
-import { profile, renderHistory, historyPage, accountPage } from './profile.mjs?v=cabinet-feedback2';
+import { showCaseFeedback } from './case-feedback.mjs?v=cabinet20261219';
+import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219';
+import { bundles, caseDetails, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219';
+import { profile, renderHistory, historyPage, accountPage, cabinetFrame } from './profile.mjs?v=cabinet20261219';
 import { markResultRead, resultNotice, resultPath } from './cabinet.mjs';
 import {
   creationDialog,
@@ -10,11 +10,13 @@ import {
   joinForm,
   roomRecovery,
   updateRoomSelection,
-} from './rooms.mjs?v=cabinet-feedback2';
-import { button, escape, field } from './ui.mjs';
+  gameActions,
+} from './rooms.mjs?v=cabinet20261219';
+import { button, escape, field, statuses, time } from './ui.mjs';
 
 export function startPlayer(window) {
   const { document, location } = window;
+  document.body?.classList?.add('player-workspace');
   const content = document.getElementById('content');
   const dialog = document.getElementById('player-dialog');
   const nav = document.getElementById('account-nav');
@@ -32,6 +34,7 @@ export function startPlayer(window) {
   let data;
   let catalogFilter = 'all';
   let catalogSearch = '';
+  let catalogSort = 'default', libraryFilter = 'all', librarySearch = '';
   let localMode = false;
   let toastTimer, stopResultWatch, stopRoomResultWatch;
   let clockTimer,
@@ -105,7 +108,7 @@ export function startPlayer(window) {
   }
 
   function applyFilters() {
-    renderCatalog(document, data.products, catalogFilter, catalogSearch, data.games);
+    renderCatalog(document, data.products, catalogFilter, catalogSearch, data.games, catalogSort);
   }
 
   async function loadProfile() {
@@ -119,7 +122,9 @@ export function startPlayer(window) {
         : route === '/account'
           ? accountPage(data)
           : profile(data, demoRequested);
-    if (route === '/history' && document.getElementById('history-body')) renderHistory(document, data.games);
+    if (route === '/history' && document.getElementById('history-body')) renderHistory(document, data.games, data.products);
+    document.body.classList.add('cabinet-page');
+    if (route === '/profile') renderLibrary(document, data, libraryFilter, librarySearch);
     updateClocks();
   }
 
@@ -135,9 +140,11 @@ export function startPlayer(window) {
       <span class="eyebrow">Архив расследований</span>
       <h1>Выберите историю. Соберите команду. Найдите то, что другие упустили.</h1>${signup}
     </section>` +
-      bundles(data) +
-      catalog() +
-      notice;
+      catalog() + bundles(data) + notice;
+    if (account) {
+      document.body.classList.add('cabinet-page');
+      content.innerHTML = cabinetFrame('catalog', content.innerHTML);
+    }
     applyFilters();
   }
 
@@ -298,7 +305,16 @@ export function startPlayer(window) {
         const game = data.games.find((g) => g.id === id && g.state === 'finished' && g.game_start_time);
         if (!game) return;
         showDialog('Отзыв: ' + game.title, '<section class="case-feedback case-feedback-dialog"></section>');
-        return showCaseFeedback(dialog.querySelector('.case-feedback'), api, id, false, true);
+        return showCaseFeedback(dialog.querySelector('.case-feedback'), api, id, false, true, () => reload().catch(() => {}));
+      }
+      case 'reset-library':
+        libraryFilter = 'all'; librarySearch = '';
+        document.getElementById('library-search').value = '';
+        return renderLibrary(document, data, libraryFilter, librarySearch);
+      case 'game-details': {
+        const game = data.games.find(g => g.id === id);
+        if (game) showDialog('Игра команды', '<p>' + escape(game.title) + '</p><dl class="run-facts"><div><dt>Команда</dt><dd>' + escape(game.team_name) + '</dd></div><div><dt>Статус</dt><dd>' + escape(statuses[game.state]) + '</dd></div><div><dt>Время в игре</dt><dd>' + time(game.elapsed_seconds || 0) + '</dd></div></dl><div class="actions">' + gameActions(game) + '</div>');
+        return;
       }
       case 'room-result':
         return loadRoomResult();
@@ -313,11 +329,11 @@ export function startPlayer(window) {
       case 'more-history':
         document.getElementById('history-body').dataset.limit =
           Number(document.getElementById('history-body').dataset.limit || 10) + 10;
-        return renderHistory(document, data.games);
+        return renderHistory(document, data.games, data.products);
       case 'reset-history':
         for (const id of ['status-filter', 'game-filter', 'role-filter'])
           document.getElementById(id).value = '';
-        return renderHistory(document, data.games);
+        return renderHistory(document, data.games, data.products);
       case 'close':
         return dialog.close();
       case 'account':
@@ -365,6 +381,7 @@ export function startPlayer(window) {
         return enter(id);
       case 'pause':
         await api('/games/' + id + '/control', { action: 'pause' });
+        dialog.close();
         await reload();
         toast('Игра на паузе. Оставшееся время сохранено');
         return;
@@ -383,6 +400,11 @@ export function startPlayer(window) {
           el.disabled = false;
         });
     }
+    const libraryTab = event.target.closest('[data-library-filter]');
+    if (libraryTab) {
+      libraryFilter = libraryTab.dataset.libraryFilter;
+      renderLibrary(document, data, libraryFilter, librarySearch);
+    }
     const tab = event.target.closest('[data-filter]');
     if (tab) {
       catalogFilter = tab.dataset.filter;
@@ -391,13 +413,23 @@ export function startPlayer(window) {
   });
 
   document.addEventListener('input', (event) => {
+    if (event.target.id === 'library-search') {
+      librarySearch = event.target.value;
+      return renderLibrary(document, data, libraryFilter, librarySearch);
+    }
+    if (event.target.name === 'email' && event.target.closest('[data-form="account"]')) {
+      const form = event.target.closest('form'), changed = event.target.value.trim().toLowerCase() !== account.email;
+      form.querySelector('[data-email-change-hint]').hidden = !changed;
+      if (changed) form.querySelector('.account-security').open = true;
+    }
     if (event.target.id !== 'catalog-search') return;
     catalogSearch = event.target.value;
     applyFilters();
   });
   document.addEventListener('change', (event) => {
+    if (event.target.id === 'catalog-sort') { catalogSort = event.target.value; applyFilters(); }
     if (['status-filter', 'game-filter', 'role-filter'].includes(event.target.id))
-      renderHistory(document, data.games);
+      renderHistory(document, data.games, data.products);
     if (event.target.name === 'product_id' && event.target.type === 'radio')
       updateRoomSelection(dialog, data, event.target.value);
   });
@@ -638,7 +670,9 @@ export function startPlayer(window) {
     stopResultWatch?.();
     const id = params.get('game');
     if (!id) throw new Error('Откройте результат из истории расследований');
+    document.body.classList.add('cabinet-page');
     content.innerHTML = `<header class="cabinet-heading"><div><span class="eyebrow">История расследований</span><h1>Разбор расследования</h1></div><a class="button secondary" href="/history">К истории</a></header><section class="panel result-page"><div id="cabinet-result-content" role="status">Загружаем результат…</div><button class="button secondary" data-action="cabinet-result" hidden id="result-retry">Обновить результат</button></section><section id="case-feedback" class="panel case-feedback" hidden aria-label="Оценка расследования"></section>`;
+    content.innerHTML = cabinetFrame('my-games', content.innerHTML);
     showCaseFeedback(document.getElementById('case-feedback'), api, id, location.hash === '#case-feedback');
     stopResultWatch = window.detektumResults.watch({
       load: () => api('/games/' + encodeURIComponent(id) + '/result'),
@@ -689,6 +723,7 @@ export function startPlayer(window) {
       if (route === '/profile') {
         if (changed && !document.activeElement?.matches?.('input,select,textarea,button')) {
           content.innerHTML = profile(data, demoRequested);
+          renderLibrary(document, data, libraryFilter, librarySearch);
           updateClocks();
         } else {
           const notice = document.getElementById('result-notices');
@@ -704,7 +739,7 @@ export function startPlayer(window) {
           }
         }
       } else if (route === '/history' && document.getElementById('history-body'))
-        renderHistory(document, data.games);
+        renderHistory(document, data.games, data.products);
     } catch {}
   }
   function startUpdates() {
