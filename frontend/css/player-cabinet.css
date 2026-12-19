@@ -13,6 +13,10 @@ body:not(.cabinet-page) .footer-cabinet-help { display: none; }
   background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.65;
 }
 .player-workspace::before { display: none; }
+/* Do not flash the generic navigation before the cabinet has loaded. */
+.player-booting .player-header .header-inner > nav,
+.player-booting .player-header #account-nav,
+.player-booting .player-footer { display: none; }
 .player-workspace :focus-visible { outline-color: var(--gold); }
 .player-workspace h1, .player-workspace h2, .player-workspace h3 { letter-spacing: -.03em; }
 .player-workspace .shell { width: min(1280px, calc(100% - 80px)); }

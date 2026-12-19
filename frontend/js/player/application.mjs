@@ -613,6 +613,7 @@ export function startPlayer(window) {
   }
 
   async function initialize() {
+    document.body.classList.add('player-booting');
     const pageTitle =
       { register: 'Регистрация', login: 'Вход', forgot: 'Восстановление доступа', reset: 'Новый пароль' }[
         authRoute
@@ -651,6 +652,11 @@ export function startPlayer(window) {
         <button class="button" type="button" id="retry-load">Повторить</button>
       </section>`;
       document.getElementById('retry-load').onclick = initialize;
+    } finally {
+      // Keep the neutral shell while navigating to the login or another route.
+      if (!content.firstElementChild?.classList.contains('loading')) {
+        document.body.classList.remove('player-booting');
+      }
     }
   }
 

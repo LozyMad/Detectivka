@@ -174,3 +174,30 @@ test('published cabinet covers match the public landing card assets',()=>{
   assert.ok(fs.existsSync('frontend'+path.split('?')[0]),path);
  }
 });
+test('the first paint uses the new palette and hides the generic cabinet navigation',()=>{
+ const html=fs.readFileSync('frontend/player.html','utf8');
+ const css=fs.readFileSync('frontend/css/player-cabinet.css','utf8');
+ assert.match(html,/<body class="player-workspace player-booting">/);
+ assert.match(html,/class="loading" role="status"/);
+ assert.match(css,/\.player-booting \.player-header \.header-inner > nav,[^}]+display: none;/);
+});
+test('neutral boot shell remains while profile loads and ends on success or error',async()=>{
+ for(const success of [true,false]){
+  let releaseProfile;
+  const wait=new Promise(resolve=>{releaseProfile=resolve;});
+  const b=browser(call=>{
+   if(call.url.endsWith('/session'))return new Response(JSON.stringify({account}));
+   if(call.url.endsWith('/profile'))return wait;
+   throw Error('Unexpected request '+call.url);
+  });
+  Object.assign(b.window.location,{pathname:'/profile',search:'',hash:''});b.sandbox.location=b.window.location;
+  const opening=loadPlayer(b);await flush();
+  assert.ok(b.document.body.classList.contains('player-booting'));
+  assert.match(b.element('content').innerHTML,/Открываем архив/);
+  const payload=success?{account,products:[demo],bundles:[],games:[],orders:[],stats:{}}:{error:'Временно недоступно'};
+  releaseProfile(new Response(JSON.stringify(payload),{status:success?200:503}));
+  await opening;
+  assert.ok(!b.document.body.classList.contains('player-booting'));
+  assert.match(b.element('content').innerHTML,success?/Моя библиотека/:/Не удалось открыть кабинет/);
+ }
+});

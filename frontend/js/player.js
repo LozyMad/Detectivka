@@ -1,7 +1,8 @@
 // The shell remains usable if an interrupted connection prevents a module from loading.
-import('./player/application.mjs?v=cabinet20261219-cover2')
+import('./player/application.mjs?v=cabinet20261219-boot3')
   .then(({ startPlayer }) => startPlayer(window))
   .catch(() => {
+    document.body.classList.remove('player-booting');
     const root = document.getElementById('content');
     root.innerHTML = `<section class="empty" role="alert">
       <h1>Не удалось загрузить страницу</h1>
