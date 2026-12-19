@@ -143,6 +143,12 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
       return {message:'Пароль изменён. Войдите с новым паролем'};
     });
   }
+  // Use the same poster families as the public landing page for the three published cases.
+  const landingCovers = new Map([
+    ['window-case', '/assets/home/window-case-demo.webp?v=20261218-witness'],
+    ['borrowed-time', '/assets/home/borrowed-time-640.webp'],
+    ['silence', '/assets/home/silence-640.webp']
+  ]);
   async function catalog(accountId = '') {
     if (accountId) await settleAccount(accountId);
     const rows = (await query(`SELECT p.id,p.scenario_id,p.title,p.description,p.cover,p.price,p.duration_seconds,p.difficulty,p.max_attempts,COALESCE(f.max_fee,2000) AS max_fee,COALESCE(f.standard_trips,20) AS standard_trips,
@@ -150,7 +156,7 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
       (SELECT COUNT(*) FROM player_attempts g WHERE g.account_id=$1 AND g.product_id=p.id) AS attempts_used,
       COALESCE((SELECT SUM(c.amount) FROM player_attempt_credits c WHERE c.account_id=$1 AND c.product_id=p.id),0) AS extra_attempts
       FROM player_products p LEFT JOIN player_entitlements e ON e.product_id=p.id AND e.account_id=$1 LEFT JOIN scenario_scoring_settings f ON f.scenario_id=p.scenario_id WHERE p.published=1 ORDER BY p.price,p.title`,[accountId])).rows;
-    return rows.map(p=>({...p,base_attempts:Number(p.max_attempts),max_attempts:Number(p.max_attempts)+Number(p.extra_attempts),owned:!!p.owned,attempts_used:Number(p.attempts_used),attempts_left:Math.max(0,Number(p.max_attempts)+Number(p.extra_attempts)-Number(p.attempts_used))}));
+    return rows.map(p=>({...p,cover:landingCovers.get(p.id)??p.cover,base_attempts:Number(p.max_attempts),max_attempts:Number(p.max_attempts)+Number(p.extra_attempts),owned:!!p.owned,attempts_used:Number(p.attempts_used),attempts_left:Math.max(0,Number(p.max_attempts)+Number(p.extra_attempts)-Number(p.attempts_used))}));
   }
   async function bundles() {
     // Bundle prices are a local checkout prototype, not a public offer.

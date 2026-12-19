@@ -156,3 +156,21 @@ test('the current case appears once by default and remains reachable when filter
  renderLibrary(b.document,data,'active','');
  assert.equal(b.element('library-feature').hidden,true);assert.match(b.element('library-grid').innerHTML,/data-action="enter" data-id="same-room"/);assert.doesNotMatch(b.element('library-grid').innerHTML,/data-action="new-game"/);
 });
+test('catalog retains search and library tabs without the sort dropdown',async()=>{
+ const {catalog}=await import('../frontend/js/player/library.mjs');
+ const html=catalog();
+ assert.match(html,/class="catalog-search-row"/);
+ assert.match(html,/id="catalog-search"/);
+ assert.match(html,/data-filter="owned"/);
+ assert.doesNotMatch(html,/catalog-sort/);
+});
+test('published cabinet covers match the public landing card assets',()=>{
+ const source=fs.readFileSync('backend/services/playerCabinet.js','utf8');
+ const landing=fs.readFileSync('frontend/index.html','utf8');
+ for(const id of ['window-case','borrowed-time','silence']){
+  const path=source.match(new RegExp("\\['"+id+"', '([^']+)'\\]"))?.[1];
+  assert.ok(path,id);
+  assert.ok(landing.includes(path),path);
+  assert.ok(fs.existsSync('frontend'+path.split('?')[0]),path);
+ }
+});

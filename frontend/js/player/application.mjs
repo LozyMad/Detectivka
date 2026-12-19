@@ -1,7 +1,7 @@
 import { showCaseFeedback } from './case-feedback.mjs?v=cabinet20261219';
 import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219';
-import { bundles, caseDetails, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219';
-import { profile, renderHistory, historyPage, accountPage, cabinetFrame } from './profile.mjs?v=cabinet20261219';
+import { bundles, caseDetails, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-cover2';
+import { profile, renderHistory, historyPage, accountPage, cabinetFrame } from './profile.mjs?v=cabinet20261219-cover2';
 import { markResultRead, resultNotice, resultPath } from './cabinet.mjs';
 import {
   creationDialog,
@@ -34,7 +34,7 @@ export function startPlayer(window) {
   let data;
   let catalogFilter = 'all';
   let catalogSearch = '';
-  let catalogSort = 'default', libraryFilter = 'all', librarySearch = '';
+  let libraryFilter = 'all', librarySearch = '';
   let localMode = false;
   let toastTimer, stopResultWatch, stopRoomResultWatch;
   let clockTimer,
@@ -108,7 +108,7 @@ export function startPlayer(window) {
   }
 
   function applyFilters() {
-    renderCatalog(document, data.products, catalogFilter, catalogSearch, data.games, catalogSort);
+    renderCatalog(document, data.products, catalogFilter, catalogSearch, data.games);
   }
 
   async function loadProfile() {
@@ -427,7 +427,6 @@ export function startPlayer(window) {
     applyFilters();
   });
   document.addEventListener('change', (event) => {
-    if (event.target.id === 'catalog-sort') { catalogSort = event.target.value; applyFilters(); }
     if (['status-filter', 'game-filter', 'role-filter'].includes(event.target.id))
       renderHistory(document, data.games, data.products);
     if (event.target.name === 'product_id' && event.target.type === 'radio')

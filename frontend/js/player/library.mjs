@@ -157,17 +157,14 @@ export function catalog() {
         <button type="button" data-filter="new" aria-pressed="false">Новые для вас</button>
       </div>
     </div>
-    <div class="filters"><label class="search-field">${searchIcon}<input type="search" id="catalog-search" placeholder="Найти дело" aria-label="Поиск по каталогу"></label>
-      <select id="catalog-sort" aria-label="Порядок дел"><option value="">По умолчанию</option><option value="duration">Сначала короткие</option><option value="difficulty">Сначала простые</option></select></div>
+    <div class="catalog-search-row"><label class="search-field">${searchIcon}<input type="search" id="catalog-search" placeholder="Найти дело" aria-label="Поиск по каталогу"></label></div>
     <div id="case-grid" class="case-grid" aria-live="polite"></div>
   </section>`;
 }
 
-export function renderCatalog(document, products, filter, search, games, sort = '') {
+export function renderCatalog(document, products, filter, search, games) {
   const shown = products.filter(p => (filter === 'all' || (filter === 'owned' ? p.owned : !p.owned))
     && p.title.toLocaleLowerCase('ru').includes(search.trim().toLocaleLowerCase('ru')));
-  if (sort === 'duration') shown.sort((a,b) => a.duration_seconds - b.duration_seconds);
-  if (sort === 'difficulty') shown.sort((a,b) => a.difficulty - b.difficulty);
   document.getElementById('case-grid').innerHTML = shown.length ? shown.map(p => caseCard(p, games)).join('')
     : filter === 'new' && !search.trim() ? '<div class="empty"><h3>Все доступные дела уже у вас</h3><p>Выберите расследование в своей библиотеке.</p><a class="button secondary" href="/profile#my-library">Моя библиотека</a></div>'
       : `<div class="empty">Ничего не найдено.<br>${button('Сбросить поиск', 'reset-search', '', true)}</div>`;
