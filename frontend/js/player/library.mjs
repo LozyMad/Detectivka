@@ -34,8 +34,8 @@ function caseState(p, games) {
   return { room, completed, action };
 }
 
-function caseMeta(p) {
-  return `<div class="case-meta"><span>${clockIcon}${duration(p.duration_seconds)}</span><span>Сложность ${p.difficulty}/5</span></div>`;
+function caseMeta(p, label = '') {
+  return `<div class="case-meta">${label ? `<span class="case-kind">${escape(label)}</span>` : ''}<span>${clockIcon}${duration(p.duration_seconds)}</span><span>Сложность ${p.difficulty}/5</span></div>`;
 }
 
 function featureCard(feature, demoRequested) {
@@ -84,8 +84,8 @@ function libraryCard(p, games) {
   const mainAction = needsReview ? button('Оценить дело', 'rate-case', completed.id) : action;
   const reviewStatus = completed?.feedback ? '<span class="tile-review-saved">Спасибо за отзыв</span>' : '';
   return `<article class="library-tile">
-    <button class="tile-cover" type="button" data-action="case" data-id="${escape(p.id)}" aria-label="О деле «${escape(p.title)}»"><img src="${escape(p.cover)}" alt="" loading="lazy">${state ? `<span class="tile-state">${state}</span>` : ''}</button>
-    <div class="tile-content"><h3><button class="case-title-button" type="button" data-action="case" data-id="${escape(p.id)}">${escape(p.title)}</button></h3>
+    <button class="tile-cover" type="button" data-action="case" data-id="${escape(p.id)}" aria-label="О деле «${escape(p.title)}»"><img src="${escape(p.cover)}" alt="" loading="lazy"></button>
+    <div class="tile-content"><span class="tile-state">${state}</span><h3><button class="case-title-button" type="button" data-action="case" data-id="${escape(p.id)}">${escape(p.title)}</button></h3>
       ${caseMeta(p)}<div class="tile-actions">${mainAction}${needsReview ? button('Результат', 'result', completed.id, true) : ''}</div>${reviewStatus}
     </div>
   </article>`;
@@ -95,8 +95,8 @@ function caseCard(p, games) {
   const { room, completed, action } = caseState(p, games);
   const price = !p.owned ? `<span class="price">${p.price === 0 ? 'Бесплатно' : money(p.price)}<small>за команду</small></span>` : '<span class="catalog-owned">В библиотеке</span>';
   const badge = p.price === 0 ? 'Демо' : room ? 'В процессе' : completed ? 'Пройдено' : '';
-  return `<article class="case-card"><button class="case-cover" type="button" data-action="case" data-id="${escape(p.id)}" aria-label="О деле «${escape(p.title)}»"><img src="${escape(p.cover)}" alt="" loading="lazy">${badge ? `<span class="badge">${badge}</span>` : ''}</button>
-    <div class="case-body">${caseMeta(p)}<h3><button class="case-title-button" type="button" data-action="case" data-id="${escape(p.id)}">${escape(p.title)}</button></h3><p>${escape(p.description)}</p><div class="case-bottom">${price}${action}</div></div></article>`;
+  return `<article class="case-card"><button class="case-cover" type="button" data-action="case" data-id="${escape(p.id)}" aria-label="О деле «${escape(p.title)}»"><img src="${escape(p.cover)}" alt="" loading="lazy"></button>
+    <div class="case-body">${caseMeta(p,badge)}<h3><button class="case-title-button" type="button" data-action="case" data-id="${escape(p.id)}">${escape(p.title)}</button></h3><p>${escape(p.description)}</p><div class="case-bottom">${price}${action}</div></div></article>`;
 }
 
 function sortedLibrary(products, games) {
