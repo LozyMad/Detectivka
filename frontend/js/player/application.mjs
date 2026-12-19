@@ -1,6 +1,6 @@
 import { showCaseFeedback } from './case-feedback.mjs?v=cabinet20261219';
 import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219';
-import { bundles, caseDetails, purchaseInterest, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-purchase1';
+import { bundles, caseDetails, purchaseInterest, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-purchase2';
 import { profile, renderHistory, historyPage, accountPage, accountStatistics, accountOrders, cabinetFrame } from './profile.mjs?v=cabinet20261219-tabs5';
 import { markResultRead, resultNotice, resultPath } from './cabinet.mjs';
 import {

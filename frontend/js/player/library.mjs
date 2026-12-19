@@ -192,7 +192,7 @@ export function caseDetails(p, games, account) {
       offer;
   } else
     offer = `<p class="price">${p.price === 0 ? 'Бесплатно' : money(p.price) + ' за команду'}</p>${p.price > 0 ? button('Хочу поиграть', 'purchase-interest', p.id) : button(account ? 'Добавить в библиотеку' : 'Войти и выбрать дело', 'checkout', p.id)}`;
-  return `<div class="case-details-layout">${cover(p, 'dialog-poster')}<div><p class="case-meta">${duration(p.duration_seconds)} · Сложность ${p.difficulty} из 5 · Для команды</p><p>${escape(p.description)}</p><p class="muted">Гонорар — игровой результат до ${p.max_fee ?? 2000}. На него влияют ответы и количество поездок. Это не денежная выплата.</p>${offer}</div></div>`;
+  return `<div class="case-details-layout">${cover(p, 'dialog-poster')}<div><p class="case-meta">${duration(p.duration_seconds)} · Сложность ${p.difficulty} из 5 · Для команды</p><p>${escape(p.description)}</p>${offer}</div></div>`;
 }
 export function purchaseInterest(p) {
   return `<h3>${escape(p.title)}</h3><p class="price">${money(p.price)} <small>за команду</small></p><p>Онлайн-оплата пока недоступна. Хотите написать нам в Telegram, чтобы купить дело?</p><p class="muted">Укажите название дела «${escape(p.title)}» — мы поможем с покупкой и доступом к игре.</p><div class="actions"><a class="button" href="https://t.me/detektum" target="_blank" rel="noopener noreferrer">Написать в Telegram</a>${button('Вернуться к описанию', 'case', p.id, true)}</div>`;
