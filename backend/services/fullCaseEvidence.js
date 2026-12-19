@@ -1,6 +1,7 @@
 'use strict';
 
 const text=value=>String(value??'').toLocaleLowerCase('ru').replace(/ё/g,'е').trim();
+const EVIDENCE_ROLLOUT_AT=Date.parse('2026-12-19T11:17:17Z');
 const borrowedVersion='borrowed-time-2026-10-21-v5';
 const stavkaQuestions=new Map([
  ['stavka-na-molchanie-2026-11-09-v2',0],
@@ -52,4 +53,30 @@ function supplementGrade({questions,answers,index,entry}) {
   if(!Number.isInteger(grade)||grade>5||grade<=entry.grade)return entry;
   return {...entry,matched,grade,evidence,comment:rule.version===borrowedVersion?comment:[entry.comment,comment].filter(Boolean).join(' ').slice(0,1000)};
 }
-module.exports={supplementGrade};
+function eligible(questions) {
+  const version=questions[0]?.ai_rule?.version;
+  const count=version===borrowedVersion?7:stavkaQuestions.get(version)===0?11:stavkaQuestions.has(version)?12:0;
+  return count>0&&questions.length===count&&questions.every(q=>q.ai_rule?.version===version&&Array.isArray(q.ai_rule.items));
+}
+function freezeRoomEvidence(room,questions,preserveLegacy) {
+  if(preserveLegacy||room.state==='finished'||!eligible(questions))return questions;
+  const created=room.created_at;
+  const timestamp=created instanceof Date?created.getTime():typeof created==='string'&&created.trim()
+    ?Date.parse(created.trim().replace(/^(\d{4}-\d{2}-\d{2}) /,'$1T').replace(/^(\d{4}-\d{2}-\d{2}T[\d:.]+)$/,'$1Z')):NaN;
+  if(!Number.isFinite(timestamp)||timestamp<EVIDENCE_ROLLOUT_AT)return questions;
+  return questions.map(question=>({...question,evidence_revision:1}));
+}
+function supplementRoomGrades(questions,answers,grades) {
+  if(!eligible(questions)||!questions.every(q=>q.evidence_revision===1))return grades;
+  const answerById=new Map(answers.map(a=>[Number(a.question_id),a.answer_text]));
+  const questionIndex=new Map(questions.map((q,i)=>[Number(q.id),i]));
+  const texts=questions.map(q=>answerById.get(Number(q.id))||'');
+  return grades.map(g=>{
+    const supplemented=supplementGrade({questions,answers:texts,index:questionIndex.get(Number(g.question_id)),entry:g});
+    if(supplemented===g)return g;
+    // The precise quote is for the comparison tool, not for the published grade.
+    const {evidence,...grade}=supplemented;
+    return grade;
+  });
+}
+module.exports={supplementGrade,freezeRoomEvidence,supplementRoomGrades};

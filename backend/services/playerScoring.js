@@ -3,6 +3,7 @@ const {configured, freezeScenarioRubric} = require('./scenarioAiGrading');
 const {TABLE:windowAiTable,createWindowCaseCalibration} = require('./windowCaseCalibration');
 const {VERSION:WINDOW_CASE_VERSION} = require('./windowCaseGrading');
 const {caseKind,createFullCaseCalibration}=require('./fullCaseCalibration');
+const {freezeRoomEvidence,supplementRoomGrades}=require('./fullCaseEvidence');
 const FORMULA_VERSION=2, DEFAULT_MAX_FEE=2000, DEFAULT_STANDARD_TRIPS=20;
 const fail=(status,message)=>{const e=new Error(message);e.status=status;throw e;};
 const now=()=>new Date().toISOString();
@@ -111,6 +112,7 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
     if(aiReviews.enabled&&!preserveLegacy){
       const privateWindow=product?.id==='window-case' ? await windowAi.freeze(q,room.scenario_id,questions) : null;
       questions=privateWindow||freezeScenarioRubric(room.scenario_id,questions,product?.id)||questions;
+      questions=freezeRoomEvidence(room,questions,preserveLegacy);
     }
     const legacy=preserveLegacy&&room.state==='finished'&&owner?.result_status==='graded';
     const trips=legacy?Number((await one(q,'SELECT COUNT(*) AS n FROM visit_attempts WHERE room_id=$1 AND user_id=$2',[roomId,userId])).n):null;
@@ -146,7 +148,10 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
     const f=await one(q,'SELECT * FROM player_room_scoring WHERE room_id=$1',[job.room_id]);
     if(!f||f.review_status!=='pending_review'||f.revision!==job.expected_revision)return 'superseded';
     const questions=JSON.parse(f.questions),answers=await savedAnswers(q,f);
-    const verified=require('./yandexGrading').validateGrades({grades:result.grades},questions,answers);
+    const {validateGrades}=require('./yandexGrading');
+    const baseline=validateGrades({grades:result.grades},questions,answers);
+    const adjusted=supplementRoomGrades(questions,answers,baseline);
+    const verified=adjusted===baseline?baseline:validateGrades({grades:adjusted},questions,answers);
     // Keep provider errors pending; only override an ambiguity flag on a valid demo score.
     const demo=questions.length>0&&questions.every(q=>q.ai_rule?.version===WINDOW_CASE_VERSION);
     const grades=demo?verified.map(g=>g.needs_review?{...g,needs_review:false,review_reason:'',

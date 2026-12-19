@@ -62,3 +62,20 @@ test('candidate uses the same provider result and exposes supporting evidence wi
  assert.equal(runs,1);assert.equal(result.before.points,0);assert.equal(result.after.points,2);
  assert.deepEqual(result.after.evidence,{answer_number:5,quote:'В ломбарде.'});
 });
+test('live wrapper honors the frozen Stavka marker and does not publish an evidence quote',()=>{
+ const {freezeRoomEvidence,supplementRoomGrades}=require('../backend/services/fullCaseEvidence');
+ const version='stavka-na-molchanie-2026-11-18-v3';
+ const questions=Array.from({length:12},(_,i)=>({id:i+101,ai_rule:{version,answer:'Героиня Агата пришла на встречу.',
+  items:[{id:'one',points:2},{id:'mask',points:1,text:'Светлый парик.'},{id:'two',points:2}]}}));
+ const answers=[{question_id:111,answer_text:'Это визит, описанный в ответе про виновного.'},
+ {question_id:112,answer_text:'В тот визит Агата была в светлом парике.'}];
+ const grades=[{question_id:111,grade:2,matched:['one'],needs_review:false,comment:'Верный визит.'}];
+ const active=freezeRoomEvidence({created_at:new Date('2026-12-19T11:17:18Z'),state:'pending'},questions,false);
+ assert.equal(supplementRoomGrades(active,answers,grades)[0].grade,3);
+ assert.equal(supplementRoomGrades(active,answers,grades)[0].evidence,undefined);
+ assert.equal(supplementRoomGrades(questions,answers,grades),grades);
+ assert.equal(freezeRoomEvidence({created_at:'2026-12-19T11:17:19Z',state:'finished'},questions,false),questions);
+ assert.equal(freezeRoomEvidence({created_at:null,state:'pending'},questions,false),questions);
+ const demo=questions.map(q=>({...q,ai_rule:{...q.ai_rule,version:'demo'}}));
+ assert.equal(freezeRoomEvidence({created_at:'2026-12-19T11:17:19Z',state:'pending'},demo,false),demo);
+});

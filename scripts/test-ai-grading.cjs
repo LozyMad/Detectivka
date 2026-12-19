@@ -34,7 +34,7 @@ async function fixture(t, options = {}) {
   };
   for (const sql of [
     'CREATE TABLE scenarios (id INTEGER PRIMARY KEY,name TEXT,created_by INTEGER)',
-    'CREATE TABLE rooms (id INTEGER PRIMARY KEY,name TEXT,scenario_id INTEGER,is_test BOOLEAN,state TEXT,game_start_time TEXT,created_by INTEGER,game_end_time TEXT)',
+    'CREATE TABLE rooms (id INTEGER PRIMARY KEY,name TEXT,scenario_id INTEGER,is_test BOOLEAN,state TEXT,game_start_time TEXT,created_by INTEGER,game_end_time TEXT,created_at TEXT)',
     'CREATE TABLE shared_rooms (room_id INTEGER,room_user_id INTEGER)',
     'CREATE TABLE player_runs (id TEXT,account_id TEXT,product_id TEXT,room_id INTEGER,room_user_id INTEGER,is_owner INTEGER,score INTEGER,result_status TEXT,created_at TEXT)',
     'CREATE TABLE player_products (id TEXT PRIMARY KEY,rubric TEXT,price INTEGER,scenario_id INTEGER,published INTEGER DEFAULT 1)',
@@ -55,7 +55,7 @@ async function fixture(t, options = {}) {
   await scoring.init();
   const scenarioId = options.windowQuestions ? 3 : 1;
   await query('INSERT INTO scenarios VALUES ($1,$2,1)', [scenarioId, options.windowQuestions ? 'Человек у окна' : 'Время Взаймы']);
-  await query("INSERT INTO rooms VALUES (1,'Команда',$1,FALSE,'running','2026-10-21',1,'2999-01-01')", [scenarioId]);
+  await query("INSERT INTO rooms VALUES (1,'Команда',$1,FALSE,'running','2026-10-21',1,'2999-01-01',$2)", [scenarioId,options.roomCreated || '2026-10-21T00:00:00Z']);
   await query('INSERT INTO player_products (id,rubric,price,scenario_id) VALUES ($1,NULL,0,$2)', [options.product || 'borrowed-time', scenarioId]);
   await query('INSERT INTO player_runs VALUES ($1,$2,$3,1,10,1,NULL,NULL,$4)', ['run', 'account', options.product || 'borrowed-time', '2026-10-21']);
   await query('INSERT INTO shared_rooms VALUES (1,10)');
@@ -66,7 +66,7 @@ async function fixture(t, options = {}) {
   }
   await query('INSERT INTO visit_attempts VALUES (1,10,1)');
   if(administratorRoom){await query('ALTER TABLE rooms ADD COLUMN duration_seconds INTEGER');await query('UPDATE rooms SET duration_seconds=$1 WHERE id=1',[options.adminDuration??0]);await query('DELETE FROM player_runs');}
-  await transaction(q => scoring.capture(q, 1, administratorRoom?null:options.product || 'borrowed-time'));
+  await transaction(q => scoring.capture(q, 1, administratorRoom?null:options.product || 'borrowed-time',options.preserveLegacy));
   const finish = () => transaction(async q => { await q("UPDATE rooms SET state='finished' WHERE id=1"); return scoring.complete(q, 1); });
   t.after(async () => { scoring.aiReviews.stop(); await new Promise(resolve => db.close(resolve)); });
   return {query, transaction, scoring, finish, grader, calls: () => calls, time: () => time, advance: ms => {time += ms;}};
@@ -397,3 +397,35 @@ test('window demo publishes the verified score even when the model flags an ambi
   assert.equal(result.grades.length,5);
   assert.doesNotMatch(result.grades[0].comment, /ручн|Нужна проверка/i);
 });
+
+for(const [title,roomCreated,preserveLegacy,expected] of [
+  ['a new game','2026-12-19T11:17:18Z',false,2],
+  ['a room created before approval','2026-12-19 11:17:16',false,0],
+  ['a legacy snapshot taken later','2026-12-19T11:17:18Z',true,0],
+]){
+ test('evidence rollout keeps the right grading policy for '+title,async t=>{
+  const f=await fixture(t,{roomCreated,preserveLegacy,grade:async({questions})=>{
+   const grades=fullGrades(questions);
+   grades[4]={...grades[4],matched:[],grade:0,comment:'Не распознано.'};
+   return {grades,model:config.modelUri,usage:{}};
+  }});
+  await f.query('UPDATE question_answers SET answer_text=$1 WHERE question_id=105',['По словам свидетеля, в ломбарде.']);
+  let captured=(await f.query('SELECT questions FROM player_room_scoring WHERE room_id=1',[])).rows[0];
+  if(preserveLegacy){
+    // Historical capture intentionally has no AI rubric. Reproduce a legacy
+    // stored AI snapshot with a missing rollout marker for the worker test.
+    const old=freezeRubric(questions());
+    await f.query('UPDATE player_room_scoring SET questions=$1 WHERE room_id=1',[JSON.stringify(old)]);
+  }
+  assert.equal(JSON.parse(captured.questions)[4].evidence_revision,expected?1:undefined);
+  await f.finish();await f.scoring.aiReviews.tick();
+  let summary=await f.scoring.publicSummary(1);
+  assert.equal(summary.grades.find(g=>g.question_id===105).grade,expected);
+  assert.equal(summary.points,30+expected);
+  const old=summary.grades;
+  await f.scoring.aiReviews.tick();
+  summary=await f.scoring.publicSummary(1);
+  assert.deepEqual(summary.grades,old);
+  assert.equal(f.calls(),1);
+ });
+}
