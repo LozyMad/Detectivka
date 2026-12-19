@@ -2,6 +2,7 @@
 const {configured, freezeScenarioRubric} = require('./scenarioAiGrading');
 const {TABLE:windowAiTable,createWindowCaseCalibration} = require('./windowCaseCalibration');
 const {VERSION:WINDOW_CASE_VERSION} = require('./windowCaseGrading');
+const {caseKind,createFullCaseCalibration}=require('./fullCaseCalibration');
 const FORMULA_VERSION=2, DEFAULT_MAX_FEE=2000, DEFAULT_STANDARD_TRIPS=20;
 const fail=(status,message)=>{const e=new Error(message);e.status=status;throw e;};
 const now=()=>new Date().toISOString();
@@ -21,6 +22,7 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
   const one=async(q,sql,params=[]) => (await q(sql,params)).rows[0];
   const chief=admin=>admin?.is_admin&&admin.admin_level==='super_admin';
   const staff=admin=>{if(!admin?.is_admin)fail(403,'Нужны права организатора');};
+  const calibrateFullCase=createFullCaseCalibration({query});
   let finalize=async()=>{};
   const windowAi=createWindowCaseCalibration({query,transaction,aiGrader});
   const teamGrader=aiGrader||require('./windowCaseProvider').createWindowAwareGrader();
@@ -205,7 +207,7 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
     const scenario=await one(query,'SELECT name FROM scenarios WHERE id=$1',[r.scenario_id]);
     const owner=await one(query,'SELECT a.username,g.id AS run_id FROM player_runs g JOIN player_accounts a ON a.id=g.account_id WHERE g.room_id=$1 AND g.is_owner=1 ORDER BY g.created_at,g.id LIMIT 1',[id]);
     const aiJob=await one(query,'SELECT status,result,error_code,rubric_version,model_uri,attempts FROM player_ai_reviews WHERE room_id=$1',[id]);
-    return {room:{id:r.id,name:r.name,title:scenario?.name,owner_name:owner?.username||null},...(await publicSummary(id)),ai_start_available:!!(await missingAiQuestions(query,r,f)),ai_details:aiJob?{...aiJob,result:aiJob.result?JSON.parse(aiJob.result):null}:null,settings_revision:f.settings_revision,questions:JSON.parse(f.questions).map(q=>({id:Number(q.id),question_text:q.question_text,criteria:q.criteria||(q.ai_rule?require('./borrowedTimeGrading').describeRule(q.ai_rule):''),answer_text:latest.get(Number(q.id))||'',grade:grades.find(g=>Number(g.question_id)===Number(q.id))?.grade??null,comment:grades.find(g=>Number(g.question_id)===Number(q.id))?.comment||''}))};
+    return {room:{id:r.id,name:r.name,title:scenario?.name,owner_name:owner?.username||null},...(await publicSummary(id)),ai_start_available:!!(await missingAiQuestions(query,r,f)),ai_details:aiJob?{...aiJob,result:aiJob.result?JSON.parse(aiJob.result):null}:null,settings_revision:f.settings_revision,full_case_calibration:!!(chief(admin)&&caseKind(scenario?.name,JSON.parse(f.questions).length)),questions:JSON.parse(f.questions).map(q=>({id:Number(q.id),question_text:q.question_text,criteria:q.criteria||(q.ai_rule?require('./borrowedTimeGrading').describeRule(q.ai_rule):''),answer_text:latest.get(Number(q.id))||'',grade:grades.find(g=>Number(g.question_id)===Number(q.id))?.grade??null,comment:grades.find(g=>Number(g.question_id)===Number(q.id))?.comment||''}))};
   }
   async function reviews(admin,filters={}){
     staff(admin);
@@ -276,6 +278,6 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
     const rows=(await query("SELECT f.questions FROM player_room_scoring f JOIN rooms r ON r.id=f.room_id WHERE r.state<>'finished'")).rows;
     return rows.some(r=>JSON.parse(r.questions).some(q=>Number(q.id)===Number(questionId)));
   }
-  return {init,capture,complete,needsFinalize,conditions,frozenQuestions,publicSummary,settingsList,settings,saveSettings,reviews,review,saveReview,startAiReview,firstRuns,rankings,questionInOpenRoom,aiReviews,windowAi,individualReviews,setFinalizer:fn=>{finalize=fn;}};
+  return {init,capture,complete,needsFinalize,conditions,frozenQuestions,publicSummary,settingsList,settings,saveSettings,reviews,review,saveReview,startAiReview,calibrateFullCase,firstRuns,rankings,questionInOpenRoom,aiReviews,windowAi,individualReviews,setFinalizer:fn=>{finalize=fn;}};
 }
 module.exports={createPlayerScoring,calculateFee,FORMULA_VERSION};

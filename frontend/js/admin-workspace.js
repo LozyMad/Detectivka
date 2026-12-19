@@ -244,7 +244,7 @@
  function loadReviews(id){
   if(!reviewScript){
    const script=document.createElement('script');
-   script.src='/js/player-reviews.js?v=workspace2';
+   script.src='/js/player-reviews.js?v=context-control1';
    reviewScript=new Promise((resolve,reject)=>{
     script.onload=resolve;script.onerror=reject;document.body.append(script);
    }).catch(()=>{
