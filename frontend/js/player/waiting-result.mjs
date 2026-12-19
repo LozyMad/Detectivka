@@ -10,3 +10,12 @@ export function waitingCabinet(result, { signedIn = false, test = false } = {}) 
     <a class="button" href="/profile">В личный кабинет</a>
   </aside>`;
 }
+
+export function completedCabinet(result, { signedIn = false, test = false } = {}) {
+  if (test || result.cancelled || result.announcement_only || result.scoring?.announcement_only ||
+      (result.scoring?.fee ?? result.run?.score) == null) return '';
+  return `<aside class="completed-cabinet" aria-label="После расследования"><div>
+    <h2>Как вам расследование?</h2>
+    <p>${signedIn ? 'Оцените дело и выберите следующую историю в личном кабинете.' : 'Загляните в личный кабинет и выберите следующее расследование.'}</p>
+    </div><a class="button" href="/profile">В личный кабинет</a></aside>`;
+}

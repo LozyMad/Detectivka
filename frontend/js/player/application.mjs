@@ -1,4 +1,4 @@
-import { waitingCabinet } from './waiting-result.mjs?v=20261219';
+import { waitingCabinet, completedCabinet } from './waiting-result.mjs?v=20261219-result2';
 import { showCaseFeedback } from './case-feedback.mjs?v=cabinet20261219';
 import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219';
 import { bundles, caseDetails, purchaseInterest, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-purchase2';
@@ -389,13 +389,17 @@ export function startPlayer(window) {
         ? '/profile#my-games'
         : '/catalog';
     content.innerHTML =
-      '<section class="room-result-page"><span class="eyebrow">' +
+      '<section class="room-result-page result-screen"><span class="eyebrow">' +
       (test ? 'Тестовая комната' : 'Дело закрыто') +
       '</span><h1 id="room-result-heading">Расследование завершено</h1><div id="room-result-content"><p role="status">Загружаем…</p></div><div class="actions" id="room-result-actions" hidden><button class="button secondary" type="button" data-action="room-result">Обновить результат</button><a class="button" href="' +
       back +
       '">' +
       (test ? 'В тестовую комнату' : account ? 'В кабинет' : 'Выбрать дело') +
       '</a></div></section>';
+    if (!test) {
+      document.body.classList.add('cabinet-page');
+      content.innerHTML = cabinetFrame('my-games', content.innerHTML);
+    }
     stopRoomResultWatch = window.detektumResults.watch({
       isActive: () => route === '/room-result',
       load: async () => {
@@ -413,17 +417,17 @@ export function startPlayer(window) {
       },
       onResult: (r) => {
         if (r.announcement_only) {
+          document.body.classList.remove('cabinet-page');
           document.body.classList.add('house-announcement');
           document.title = 'Расследование завершено — Детектум';
           content.innerHTML =
             '<section class="room-result-page"><h1>Расследование завершено</h1><p class="muted">Детективы, дождитесь объявления результатов организатором.</p></section>';
           return;
         }
-        document.getElementById('room-result-heading').textContent = individual
-          ? 'Оценка ответов'
-          : 'Гонорар за расследование';
+        document.getElementById('room-result-heading').textContent = 'Результат расследования';
+        document.title = 'Результат расследования — Детектум';
         document.getElementById('room-result-actions').hidden = false;
-        document.getElementById('room-result-content').innerHTML = waitingCabinet(r, { signedIn: !!account, test }) + window.detektumResults.render(r);
+        document.getElementById('room-result-content').innerHTML = completedCabinet(r, { signedIn: !!account, test }) + waitingCabinet(r, { signedIn: !!account, test }) + window.detektumResults.render(r);
       },
       onError: (error) => {
         document.getElementById('room-result-actions').hidden = false;
@@ -869,7 +873,8 @@ export function startPlayer(window) {
           host.innerHTML =
             '<h2>Расследование завершено</h2><p>Дождитесь объявления результатов организатором.</p>';
         } else {
-          host.innerHTML = waitingCabinet(value, { signedIn: true }) + window.detektumResults.render(value);
+          host.classList.add('result-screen');
+          host.innerHTML = completedCabinet(value, { signedIn: true }) + waitingCabinet(value, { signedIn: true }) + window.detektumResults.render(value);
           if (value.scoring?.fee != null || value.run?.score != null) markResultRead(id);
         }
         document.getElementById('result-retry').hidden = !(value.scoring?.fee == null && !value.cancelled);

@@ -95,6 +95,34 @@ test('shared organizer announcement is preserved when the player is split into m
  assert.match(b.element('content').innerHTML,/дождитесь объявления результатов организатором/);
  assert.ok(b.document.body.classList.contains('house-announcement'));
  assert.equal(b.document.title,'Расследование завершено — Детектум');
+ assert.equal(b.document.body.classList.contains('cabinet-page'),false);
+});
+
+test('finished game uses the cabinet frame and keeps a prominent cabinet link after grading',async()=>{
+ for(const signedIn of [true,false]) {
+  const b=browser(call=>{
+   if(call.url.endsWith('/session'))return new Response(JSON.stringify({account:signedIn?{id:'account',username:'Детектив'}:null}));
+   if(call.url==='/api/game/shared/result')return new Response(JSON.stringify({scoring:{fee:868,points:14,max_points:25,trips:15,ai_review:{status:'completed'}}}));
+   throw Error('Unexpected request '+call.url);
+  });
+  b.window.location.pathname='/room-result';b.sandbox.location=b.window.location;
+  b.sandbox.sessionStorage.setItem('detectum-room-result',JSON.stringify({token:'fixture-result-token'}));
+  b.load('frontend/js/player-results.js');await loadPlayer(b);await flush();
+  assert.equal(b.document.body.classList.contains('cabinet-page'),true);
+  assert.match(b.element('content').innerHTML,/class="cabinet-nav"/);
+  assert.equal(b.element('room-result-heading').textContent,'Результат расследования');
+  const html=b.element('room-result-content').innerHTML;
+  assert.match(html,/completed-cabinet/);assert.match(html,/href="\/profile">В личный кабинет/);assert.match(html,/868/);
+  assert.doesNotMatch(html,/waiting-cabinet/);
+ }
+});
+
+test('ready-result invitation stays out of test sessions and organizer announcement screens',async()=>{
+ const {completedCabinet}=await import('../frontend/js/player/waiting-result.mjs');
+ const ready={scoring:{fee:0}};
+ assert.match(completedCabinet(ready),/В личный кабинет/);
+ for(const result of [{scoring:{fee:null}}, {...ready,cancelled:true}, {...ready,announcement_only:true}])assert.equal(completedCabinet(result),'');
+ assert.equal(completedCabinet(ready,{test:true}),'');
 });
 
 test('window demo shows only the name in the first correct-answer card',async()=>{
