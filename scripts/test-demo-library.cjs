@@ -103,7 +103,7 @@ test('catalog discovers an existing room before creation and opens the same paus
   const profile={account,products:[demo],bundles:[],games:[game],orders:[],stats:{}};
   const b=browser(call=>{
    if(call.url.endsWith('/session'))return new Response(JSON.stringify({account}));
-   if(call.url.endsWith('/catalog'))return new Response(JSON.stringify({products:[demo],bundles:[]}));
+   if(call.url.endsWith('/catalog'))return new Response(JSON.stringify({account,products:[demo],bundles:[],games:[game]}));
    if(call.url.endsWith('/profile'))return new Response(JSON.stringify(profile));
    if(call.url.endsWith('/existing-run/control'))return new Response(JSON.stringify({game}));
    if(call.url.endsWith('/existing-run/enter'))return new Response(JSON.stringify({room:{id:42},cabinet_run:{id:game.id}}));
@@ -200,4 +200,23 @@ test('neutral boot shell remains while profile loads and ends on success or erro
   assert.ok(!b.document.body.classList.contains('player-booting'));
   assert.match(b.element('content').innerHTML,success?/Моя библиотека/:/Не удалось открыть кабинет/);
  }
+});
+test('each cabinet screen starts with one data request and keeps the login redirect',async()=>{
+ const payload={account,products:[demo],bundles:[],games:[],orders:[],stats:{}};
+ for(const [route,endpoint,view] of [
+  ['/profile','/profile','overview'],['/history','/profile','overview'],
+  ['/account','/profile',undefined],['/catalog','/catalog','catalog']
+ ]){
+  const b=browser(()=>new Response(JSON.stringify(payload)));
+  Object.assign(b.window.location,{pathname:route,search:'',hash:''});b.sandbox.location=b.window.location;
+  await loadPlayer(b);
+  assert.deepEqual(b.calls.map(c=>c.url),['/api/player'+endpoint],route);
+  assert.equal(b.calls[0].options.headers['X-Detectum-View'],view);
+ }
+ const b=browser(()=>new Response('{}',{status:401}));
+ let redirected;
+ Object.assign(b.window.location,{pathname:'/profile',search:'',hash:'',replace:url=>{redirected=url;}});
+ await loadPlayer(b);
+ assert.equal(redirected,'/account-login?next=%2Fprofile');
+ assert.deepEqual(b.calls.map(c=>c.url),['/api/player/profile']);
 });

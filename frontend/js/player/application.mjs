@@ -60,7 +60,7 @@ export function startPlayer(window) {
     toastTimer = window.setTimeout(() => el.classList.remove('show'), 6000);
   }
 
-  async function api(path, body, method) {
+  async function api(path, body, method, view) {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 20000);
     try {
@@ -68,7 +68,7 @@ export function startPlayer(window) {
         method: method || (body ? 'POST' : 'GET'),
         credentials: 'same-origin',
         cache: 'no-store',
-        headers: body ? { 'Content-Type': 'application/json' } : {},
+        headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(view ? { 'X-Detectum-View': view } : {}) },
         body: body ? JSON.stringify(body) : undefined,
         referrerPolicy: 'no-referrer',
         signal: controller.signal,
@@ -111,8 +111,11 @@ export function startPlayer(window) {
     renderCatalog(document, data.products, catalogFilter, catalogSearch, data.games);
   }
 
-  async function loadProfile() {
-    data = await api('/profile');
+  const profileRequest = () => api('/profile', undefined, undefined, route === '/account' ? undefined : 'overview');
+  const catalogRequest = () => api('/catalog', undefined, undefined, 'catalog');
+
+  async function loadProfile(payload) {
+    data = payload || await profileRequest();
     account = data.account;
     localMode = data.local_mode;
     renderNav();
@@ -128,9 +131,11 @@ export function startPlayer(window) {
     updateClocks();
   }
 
-  async function loadCatalog() {
-    data = await api(account ? '/profile' : '/catalog');
+  async function loadCatalog(payload) {
+    data = payload || await catalogRequest();
+    account = data.account || null;
     localMode = data.local_mode;
+    renderNav();
     const signup = account ? '' : `<a class="button" href="${escape(links.register)}">Создать аккаунт</a>`;
     const notice = localMode
       ? '<p class="notice">Локальная витрина: покупки проходят без списания денег.</p>'
@@ -163,7 +168,7 @@ export function startPlayer(window) {
 
   async function newGame(id) {
     if (!requireLogin()) return;
-    data = await api('/profile');
+    data = route === '/catalog' ? await catalogRequest() : await profileRequest();
     showDialog(...creationDialog(data, id));
   }
 
@@ -550,7 +555,7 @@ export function startPlayer(window) {
     launch(await api('/invite/join', body));
   }
 
-  async function openPage() {
+  async function openPage(payload) {
     if (authRoute) {
       if (demoRequested && account && ['register', 'login'].includes(authRoute)) {
         window.demoAttribution?.track('demo_return');
@@ -584,7 +589,7 @@ export function startPlayer(window) {
           await cabinetResult();
           break;
         }
-        await loadProfile();
+        await loadProfile(payload);
         if (params.get('join') === '1') showDialog('Войти по приглашению', joinForm());
         break;
       case '/room': {
@@ -606,7 +611,7 @@ export function startPlayer(window) {
         </section>`;
         break;
       case '/catalog':
-        return loadCatalog();
+        return loadCatalog(payload);
       default:
         location.replace('/profile');
     }
@@ -629,16 +634,23 @@ export function startPlayer(window) {
     content.innerHTML = `<div class="loading" role="status">${loading}</div>`;
     renderNav();
     try {
+      let payload;
       try {
-        const session = await api('/session');
-        account = session.account;
-        localMode = session.local_mode;
+        if (['/profile', '/history', '/account'].includes(route)) {
+          payload = await profileRequest(); // /profile already authenticates the same cookie.
+        } else if (route === '/catalog') {
+          payload = await catalogRequest();
+        } else {
+          payload = await api('/session');
+        }
+        account = payload.account || null;
+        localMode = payload.local_mode;
       } catch (error) {
         if (error.status !== 401) throw error;
         account = null;
       }
       renderNav();
-      await openPage();
+      await openPage(payload);
       if (account && ['/profile', '/history'].includes(route)) startUpdates();
     } catch (error) {
       if (error.code === 'ROOM_FINISHED') {
@@ -720,7 +732,7 @@ export function startPlayer(window) {
   async function refreshCabinet() {
     if (departed || document.hidden || dialog.open) return;
     try {
-      const latest = await api('/profile');
+      const latest = await profileRequest();
       const changed =
         JSON.stringify(latest.games.map((g) => [g.id, g.state])) !==
         JSON.stringify(data.games.map((g) => [g.id, g.state]));

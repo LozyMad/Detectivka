@@ -45,7 +45,17 @@ router.post('/demo-events', throttle, wrap(async (req, res) => {
   }
   res.sendStatus(204);
 }));
-router.get('/catalog',wrap(async(req,res)=>{let account;try{account=await cabinet.authenticate(token(req));}catch(error){if(error.status!==401)throw error;}res.json({products:await cabinet.catalog(account?.id),bundles:await cabinet.bundles(),local_mode:localMode});}));
+router.get('/catalog',wrap(async(req,res)=>{
+  let account;
+  try { account=await cabinet.authenticate(token(req)); } catch(error) { if(error.status!==401)throw error; }
+  const products=await cabinet.catalog(account?.id);
+  const data={products,bundles:await cabinet.bundles(),local_mode:localMode};
+  if(req.get('X-Detectum-View')==='catalog'){
+    data.account=account?{id:account.id,username:account.username}:null;
+    data.games=account?await cabinet.catalogGames(account.id):[];
+  }
+  res.json(data);
+}));
 for (const kind of ['register', 'login']) {
   router.post('/' + kind, throttle, wrap(async (req, res) => {
     const result = await cabinet[kind](req.body || {});
@@ -72,7 +82,7 @@ router.post('/invite/join',throttle,wrap(async(req,res)=>{
 }));
 router.use(auth);
 router.get('/session',wrap(async(req,res)=>res.json({account:req.player,local_mode:localMode})));
-router.get('/profile',wrap(async(req,res)=>res.json({account:req.player,...await guests.profile(req.player.id)})));
+router.get('/profile',wrap(async(req,res)=>res.json({account:req.player,...await guests.profile(req.player.id,{includeDetails:req.get('X-Detectum-View')!=='overview'})})));
 router.patch('/account',throttle,wrap(async(req,res)=>authResult(res,await cabinet.updateAccount(req.player.id,req.body||{}))));
 router.post('/orders',localOnly,wrap(async(req,res)=>res.status(201).json({order:await cabinet.purchase(req.player.id,req.body||{})})));
 router.post('/games',wrap(async(req,res)=>{const run=await cabinet.start(req.player.id,req.body||{});res.status(201).json(await cabinet.enter(req.player.id,run.id));}));

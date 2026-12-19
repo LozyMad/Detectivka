@@ -149,8 +149,8 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
     ['borrowed-time', '/assets/home/borrowed-time-640.webp'],
     ['silence', '/assets/home/silence-640.webp']
   ]);
-  async function catalog(accountId = '') {
-    if (accountId) await settleAccount(accountId);
+  async function catalog(accountId = '', { alreadySettled = false } = {}) {
+    if (accountId && !alreadySettled) await settleAccount(accountId);
     const rows = (await query(`SELECT p.id,p.scenario_id,p.title,p.description,p.cover,p.price,p.duration_seconds,p.difficulty,p.max_attempts,COALESCE(f.max_fee,2000) AS max_fee,COALESCE(f.standard_trips,20) AS standard_trips,
       CASE WHEN p.price=0 OR e.account_id IS NOT NULL THEN 1 ELSE 0 END AS owned,
       (SELECT COUNT(*) FROM player_attempts g WHERE g.account_id=$1 AND g.product_id=p.id) AS attempts_used,
@@ -314,12 +314,26 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
       if(!run.title){const scenario=await one(query,'SELECT name FROM scenarios WHERE id=$1',[run.scenario_id]);run.title=scenario?.name||'Расследование';}
     }const ranked=await scoring.firstRuns(accountId);for(const run of rows)run.ranked=ranked.has(run.id);return rows;
   }
-  async function profile(accountId){
-    const games=await history(accountId);const products=await catalog(accountId);
-    const submitted = await feedbackService.submittedRuns(accountId);
+  async function catalogGames(accountId) {
+    const {rows}=await query(`SELECT g.id,g.product_id,g.is_owner,r.id AS room_id,r.state,r.is_test,r.game_start_time,r.name AS team_name,p.title
+      FROM player_runs g JOIN rooms r ON r.id=g.room_id JOIN player_products p ON p.id=g.product_id
+      WHERE g.account_id=$1 AND p.published=1 ORDER BY g.created_at DESC`,[accountId]);
+    for (const row of rows) {
+      // The catalog already settled the owner's rooms. A guest room can still have just expired.
+      if (!row.is_owner && row.state!=='finished') row.state=(await roomSync(row.room_id))?.state??row.state;
+    }
+    return rows.map(({room_id,...row})=>({...row,is_owner:!!row.is_owner}));
+  }
+  async function profile(accountId,{includeDetails=true}={}){
+    const games=await history(accountId);
+    const [products,submitted,availableBundles]=await Promise.all([
+      catalog(accountId,{alreadySettled:true}),feedbackService.submittedRuns(accountId),bundles()
+    ]);
     for (const game of games) game.feedback = submitted.has(game.id) ? {submitted:true} : null;
+    const overview={games,products,bundles:availableBundles,local_mode:localMode};
+    if(!includeDetails)return overview;
     const rankings=await scoring.rankings();const rating=Number(rankings.find(r=>r.id===accountId)?.rating||0);
-    return {games,products,bundles:await bundles(),orders:(await query('SELECT id,title,amount,status,created_at FROM player_orders WHERE account_id=$1 ORDER BY created_at DESC',[accountId])).rows,
+    return {...overview,orders:(await query('SELECT id,title,amount,status,created_at FROM player_orders WHERE account_id=$1 ORDER BY created_at DESC',[accountId])).rows,
       stats:{played:games.filter(g=>g.state==='finished'&&g.game_start_time).length,purchased:products.filter(p=>p.owned&&p.price>0).length,rating,rank:rating>0?1+rankings.filter(r=>Number(r.rating)>rating).length:null,total_players:rankings.length},local_mode:localMode};
   }
   async function result(accountId,id){let run=await ownRun(accountId,id);await roomSync(run.room_id);await finalizeRoom(run.room_id);run=await ownRun(accountId,id);if(run.state!=='finished')fail(409,'Разбор доступен после завершения');if(!run.game_start_time)return {run,cancelled:true,scoring:null,ranked:false,solution:null,rating_rule:'Комната закрыта до запуска. Попытка не использована.'};const product=await one(query,'SELECT solution FROM player_products WHERE id=$1',[run.product_id]);return {run,scoring:await scoring.publicSummary(run.room_id),ranked:(await scoring.firstRuns(accountId)).has(run.id),solution:product?.solution||null,rating_rule:'Гонорар учитывает качество ответов и поездки. В общий рейтинг входит только первое завершённое прохождение каждого платного дела: до 2000 рейтинговых баллов за дело. Демо и повторные прохождения не меняют рейтинг.'};}
@@ -331,6 +345,6 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
   scoring.setFinalizer(finalizeRoom);
   shared.setScoring(scoring);
   shared.setFinalizer(finalizeRoom);
-  return {archive,houses,scoring,admin,shared,finalizeRoom,init,register,login,authenticate,logout,updateAccount,requestReset,resetPassword,catalog,bundles,purchase,start,join,enter,control,history,profile,result};
+  return {archive,houses,scoring,admin,shared,finalizeRoom,init,register,login,authenticate,logout,updateAccount,requestReset,resetPassword,catalog,catalogGames,bundles,purchase,start,join,enter,control,history,profile,result};
 }
 module.exports={createPlayerCabinet,SESSION_MS};

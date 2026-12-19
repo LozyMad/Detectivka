@@ -476,3 +476,24 @@ test('invited accounts retain their room without ownership, attempts or rating, 
  assert.equal(done.games[0].state,'finished');
  assert.equal(done.products.find(p=>p.id==='demo').attempts_used,0);
 });
+
+test('catalog summary preserves current and completed games without leaking other accounts or answer details',async t=>{
+ const f=await fixture(t);const first=await f.begin();
+ await f.finish(first);
+ const active=await f.start({team_name:'Вторая команда'});
+ const second=await f.store.register(f.registration('other@example.test'));
+ const id=f.account.account.id;
+ const products=await f.store.catalog(id);
+ assert.equal(products.find(p=>p.id==='demo').attempts_left,2);
+ const games=await f.store.catalogGames(id);
+ assert.deepEqual(games.map(g=>g.id).sort(),[active.id,first.id].sort());
+ assert.equal(games.find(g=>g.id===active.id).state,'pending');
+ assert.equal(games.find(g=>g.id===first.id).state,'finished');
+ assert.ok(games.find(g=>g.id===first.id).game_start_time);
+ assert.ok(games.every(g=>!Object.hasOwn(g,'scoring')&&!Object.hasOwn(g,'invite_path')));
+ assert.deepEqual(await f.store.catalogGames(second.account.id),[]);
+ const summary=await f.store.profile(id,{includeDetails:false});
+ assert.ok(!Object.hasOwn(summary,'stats')&&!Object.hasOwn(summary,'orders'));
+ assert.equal(summary.games.length,2);
+ assert.ok(Object.hasOwn(await f.store.profile(id),'stats'));
+});

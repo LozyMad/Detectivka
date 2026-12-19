@@ -35,8 +35,8 @@ function createPlayerGuests({ query, cabinet }) {
     if (!run) return cabinet.result(accountId, runId);
     return cabinet.shared.result({ id: run.room_user_id, room_id: run.room_id });
   }
-  async function profile(accountId) {
-    const data = await cabinet.profile(accountId);
+  async function profile(accountId, options) {
+    const data = await cabinet.profile(accountId, options);
     for (const game of data.games.filter((g) => !g.is_owner && g.shared && g.state === 'finished')) {
       const {
         rows: [owner],
