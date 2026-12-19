@@ -1,6 +1,7 @@
 'use strict';
 
 const {createYandexGrader}=require('./yandexGrading');
+const {withContext}=require('./fullCaseContext');
 const normal=value=>String(value||'').toLocaleLowerCase('ru').replace(/ё/g,'е');
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 function caseKind(title,count){
@@ -8,7 +9,12 @@ function caseKind(title,count){
   if(normal(title)==='ставка на молчание'&&[11,12].includes(count))return 'stavka';
   return null;
 }
-function createFullCaseCalibration({query,grader=createYandexGrader(),now=Date.now}){
+function createFullCaseCalibration({query,grader=createYandexGrader(),candidateGrader,now=Date.now}){
+  const candidate=candidateGrader||createYandexGrader({config:grader.config,fetchImpl:(url,request)=>{
+    const payload=JSON.parse(request.body);
+    payload.instructions=withContext(payload.instructions);
+    return globalThis.fetch(url,{...request,body:JSON.stringify(payload)});
+  }});
   let started=[];
   return async function calibrate(roomId,sample){
     if(!Number.isSafeInteger(roomId)||roomId<1)fail(400,'Некорректный контрольный пример.');
@@ -32,7 +38,7 @@ function createFullCaseCalibration({query,grader=createYandexGrader(),now=Date.n
     const questionId=Number(qs[sample.index].id);
     const run=async contextual=>{
       try{
-        const result=await grader.grade({questions:qs,answers,contextual,scenarioKind:kind});
+        const result=await (contextual?candidate:grader).grade({questions:qs,answers});
         const entry=result.grades.find(g=>g.question_id===questionId);
         return {points:entry.grade,review:entry.needs_review,matched:entry.matched};
       }catch(error){return {error:/^AI_[A-Z0-9_]+$/.test(error.code||'')?error.code:'AI_INTERNAL_ERROR'};}
