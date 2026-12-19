@@ -60,6 +60,15 @@ export function historyPage(data) {
   return cabinetFrame('my-games', `<section id="my-games" class="scroll-target"><div class="section-heading"><h1>История игр</h1></div><div class="history-toolbar"><p>Ваши команды, результаты и впечатления.</p><details class="history-filters"><summary>Фильтры</summary><div class="filters"><label><span>Состояние</span><select id="status-filter"><option value="">Все статусы</option><option value="running">Идёт игра</option><option value="paused">На паузе</option><option value="pending">Ожидает начала</option><option value="ready">Разбор готов</option><option value="checking">На проверке</option><option value="announcement">Ожидает объявления</option><option value="cancelled">Закрыта до старта</option></select></label><label><span>Дело</span><select id="game-filter"><option value="">Все дела</option>${options}</select></label><label><span>Моя роль</span><select id="role-filter"><option value="">Любая</option><option value="owner">Создатель комнаты</option><option value="member">Участник</option></select></label></div></details></div><ol id="history-body" class="history-list" data-limit="10" aria-label="Прохождения"></ol><button type="button" class="button secondary" data-action="more-history" id="history-more" hidden>Показать ещё</button><p class="muted form-hint">Отзыв о деле и результат проверки ответов сохраняются отдельно.</p></section>`);
 }
 
+export function accountStatistics(data) {
+  return data.stats ? statistics(data) : '<p class="muted" role="status">Загружаем результаты…</p>';
+}
+
+export function accountOrders(data) {
+  return Array.isArray(data.orders) ? orders(data) || '<p class="muted">Покупок пока нет.</p>'
+    : '<p class="muted" role="status">Загружаем покупки…</p>';
+}
+
 export function accountPage(data) {
-  return cabinetFrame('account-settings', `<section id="account-settings"><div class="section-heading"><h1>Мой профиль</h1></div><div class="profile-identity"><span class="profile-avatar" aria-hidden="true">${escape([...data.account.username][0]?.toLocaleUpperCase('ru') || 'Д')}</span><div><strong>${escape(data.account.username)}</strong><p>${escape(data.account.email)}</p></div><span class="profile-private">Личные данные</span></div><div class="profile-form-panel">${accountForm(data.account)}</div><details class="profile-details"><summary>Результаты расследований</summary>${statistics(data)}</details><details class="profile-details"><summary>История покупок</summary>${orders(data) || '<p class="muted">Покупок пока нет.</p>'}</details></section>`);
+  return cabinetFrame('account-settings', `<section id="account-settings"><div class="section-heading"><h1>Мой профиль</h1></div><div class="profile-identity"><span class="profile-avatar" aria-hidden="true">${escape([...data.account.username][0]?.toLocaleUpperCase('ru') || 'Д')}</span><div><strong>${escape(data.account.username)}</strong><p>${escape(data.account.email)}</p></div><span class="profile-private">Личные данные</span></div><div class="profile-form-panel">${accountForm(data.account)}</div><details class="profile-details"><summary>Результаты расследований</summary><div id="account-statistics">${accountStatistics(data)}</div></details><details class="profile-details"><summary>История покупок</summary><div id="account-orders">${accountOrders(data)}</div></details></section>`);
 }

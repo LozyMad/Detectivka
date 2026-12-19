@@ -220,3 +220,72 @@ test('each cabinet screen starts with one data request and keeps the login redir
  assert.equal(redirected,'/account-login?next=%2Fprofile');
  assert.deepEqual(b.calls.map(c=>c.url),['/api/player/profile']);
 });
+
+function enableTabNavigation(b, path='/profile'){
+ const changes=[];
+ Object.assign(b.window.location,{pathname:path,search:'',hash:'',reload:()=>changes.push('reload')});
+ b.window.history={pushState:(_s,_t,url)=>{changes.push(url);b.window.location.pathname=url;b.window.location.search='';}};
+ const choose=(url, mods={})=>{
+  let intercepted=false;
+  b.document.emit('click',{button:0,...mods,target:{closest:selector=>selector==='a[data-cabinet-link]'?{getAttribute:()=>url}:null},preventDefault:()=>{intercepted=true;}});
+  return intercepted;
+ };
+ return {choose,changes};
+}
+test('cabinet tabs render from memory immediately, ignore a late response and support Back',async()=>{
+ const payload={account:{...account,email:'qa@example.test'},products:[demo],bundles:[],games:[],orders:[],stats:{}};
+ let endCatalog;
+ const slowCatalog=new Promise(resolve=>{endCatalog=resolve;});
+ const b=browser(call=>call.url.endsWith('/catalog')?slowCatalog:new Response(JSON.stringify(payload)));
+ const {choose,changes}=enableTabNavigation(b);
+ await loadPlayer(b);
+ assert.equal(choose('/catalog'),true);
+ assert.match(b.element('content').innerHTML,/Каталог дел/);
+ assert.doesNotMatch(b.element('content').innerHTML,/Открываем архив|Загружаем раздел/);
+ assert.ok(!b.document.body.classList.contains('player-booting'));
+ assert.equal(choose('/history'),true);
+ assert.match(b.element('content').innerHTML,/История игр/);
+ assert.equal(b.calls.filter(c=>c.url.endsWith('/profile')).length,1);
+ endCatalog(new Response(JSON.stringify(payload)));
+ await flush();
+ assert.match(b.element('content').innerHTML,/История игр/);
+ assert.equal(choose('/account'),true);
+ assert.match(b.element('content').innerHTML,/Мой профиль/);
+ await flush();
+ assert.equal(choose('/profile',{ctrlKey:true}),false);
+ b.window.location.pathname='/history';b.window.emit('popstate');
+ assert.match(b.element('content').innerHTML,/История игр/);
+ assert.deepEqual(changes,['/catalog','/history','/account']);
+});
+test('cold tab shows only an inline wait and keeps navigation usable; lost login clears the screen',async()=>{
+ const payload={account:{...account,email:'qa@example.test'},products:[demo],bundles:[],games:[]};
+ let endProfile;
+ const pending=new Promise(resolve=>{endProfile=resolve;});
+ const b=browser(call=>call.url.endsWith('/profile')?pending:new Response(JSON.stringify(payload)));
+ const {choose,changes}=enableTabNavigation(b,'/catalog');
+ await loadPlayer(b);
+ assert.equal(choose('/history'),true);
+ assert.match(b.element('content').innerHTML,/aria-label="Личный кабинет"/);
+ assert.match(b.element('content').innerHTML,/Загружаем раздел/);
+ assert.doesNotMatch(b.element('content').innerHTML,/Открываем архив/);
+ endProfile(new Response('{}',{status:401}));await flush();
+ assert.deepEqual(changes,['/history','reload']);
+});
+test('loading account summaries in the background does not replace the editable form',async()=>{
+ const payload={account:{...account,email:'qa@example.test'},products:[demo],bundles:[],games:[]};
+ let finishAccount;
+ const delayed=new Promise(resolve=>{finishAccount=resolve;});
+ const b=browser(call=>call.options.headers['X-Detectum-View']==='overview'
+   ?new Response(JSON.stringify(payload)):delayed);
+ const {choose}=enableTabNavigation(b);
+ await loadPlayer(b);
+ assert.equal(choose('/account'),true);
+ const old=b.element('content').innerHTML;
+ assert.match(old,/data-form="account"/);
+ assert.match(old,/Загружаем результаты/);
+ finishAccount(new Response(JSON.stringify({...payload,stats:{played:1,purchased:0,rating:0},orders:[]})));
+ await flush();
+ assert.equal(b.element('content').innerHTML,old);
+ assert.match(b.element('account-orders').innerHTML,/Покупок пока нет/);
+ assert.doesNotMatch(b.element('account-statistics').innerHTML,/Загружаем/);
+});

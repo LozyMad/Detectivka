@@ -1,7 +1,7 @@
 import { showCaseFeedback } from './case-feedback.mjs?v=cabinet20261219';
 import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219';
 import { bundles, caseDetails, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-cover2';
-import { profile, renderHistory, historyPage, accountPage, cabinetFrame } from './profile.mjs?v=cabinet20261219-cover2';
+import { profile, renderHistory, historyPage, accountPage, accountStatistics, accountOrders, cabinetFrame } from './profile.mjs?v=cabinet20261219-tabs5';
 import { markResultRead, resultNotice, resultPath } from './cabinet.mjs';
 import {
   creationDialog,
@@ -20,10 +20,10 @@ export function startPlayer(window) {
   const content = document.getElementById('content');
   const dialog = document.getElementById('player-dialog');
   const nav = document.getElementById('account-nav');
-  const params = new URLSearchParams(location.search);
-  const demoRequested = [demoId, 'borrowed-time'].includes(params.get('demo'));
-  const links = authLinks(demoRequested, window.demoAttribution);
-  const route = location.pathname;
+  let params = new URLSearchParams(location.search);
+  let demoRequested = [demoId, 'borrowed-time'].includes(params.get('demo'));
+  let links = authLinks(demoRequested, window.demoAttribution);
+  let route = location.pathname;
   const authRoute = {
     '/register': 'register',
     '/account-login': 'login',
@@ -32,6 +32,16 @@ export function startPlayer(window) {
   }[route];
   let account = null;
   let data;
+  let sectionEpoch = 0;
+  let waitingSection = false;
+  const sectionViews = new Map([
+    ['/profile', ['my-library', 'Библиотека']],
+    ['/catalog', ['catalog', 'Каталог дел']],
+    ['/history', ['my-games', 'История игр']],
+    ['/account', ['account-settings', 'Мой профиль']],
+  ]);
+  const snapshots = new Map();
+  const sectionRequests = new Map();
   let catalogFilter = 'all';
   let catalogSearch = '';
   let libraryFilter = 'all', librarySearch = '';
@@ -47,6 +57,8 @@ export function startPlayer(window) {
     stopResultWatch?.();
     stopRoomResultWatch?.();
     departed = true;
+    snapshots.clear();
+    sectionRequests.clear();
     window.clearTimeout(clockTimer);
     window.clearTimeout(refreshTimer);
     window.clearTimeout(teamTimer);
@@ -111,11 +123,37 @@ export function startPlayer(window) {
     renderCatalog(document, data.products, catalogFilter, catalogSearch, data.games);
   }
 
-  const profileRequest = () => api('/profile', undefined, undefined, route === '/account' ? undefined : 'overview');
+  const profileRequest = (path = route) => api('/profile', undefined, undefined, path === '/account' ? undefined : 'overview');
   const catalogRequest = () => api('/catalog', undefined, undefined, 'catalog');
+  const snapshotKey = path => path === '/catalog' ? 'catalog' : path === '/account' ? 'account' : 'overview';
+  const recent = snapshot => snapshot && Date.now() - snapshot.at < 10000;
+  function remember(path, payload) {
+    if (!payload?.account || departed) return;
+    const snap = {payload, at: Date.now()};
+    snapshots.set(snapshotKey(path), snap);
+    if (path === '/account') snapshots.set('overview', snap);
+  }
+  function loadSnapshot(path) {
+    const key = snapshotKey(path);
+    if (sectionRequests.has(key)) return sectionRequests.get(key);
+    const request = (path === '/catalog' ? catalogRequest() : profileRequest(path)).finally(() => {
+      if (sectionRequests.get(key) === request) sectionRequests.delete(key);
+    });
+    sectionRequests.set(key, request);
+    return request;
+  }
 
   async function loadProfile(payload) {
-    data = payload || await profileRequest();
+    const epoch = sectionEpoch, path = route;
+    const loaded = payload || await profileRequest(path);
+    if (epoch !== sectionEpoch || departed) return;
+    remember(path, loaded);
+    paintProfile(loaded);
+  }
+
+  function paintProfile(payload) {
+    waitingSection = false;
+    data = payload;
     account = data.account;
     localMode = data.local_mode;
     renderNav();
@@ -132,8 +170,17 @@ export function startPlayer(window) {
   }
 
   async function loadCatalog(payload) {
-    data = payload || await catalogRequest();
-    account = data.account || null;
+    const epoch = sectionEpoch;
+    const loaded = payload || await catalogRequest();
+    if (epoch !== sectionEpoch || departed) return;
+    remember('/catalog', loaded);
+    paintCatalog(loaded);
+  }
+
+  function paintCatalog(payload) {
+    waitingSection = false;
+    data = payload;
+    account = data.account?.id === account?.id ? {...account,...data.account} : data.account || null;
     localMode = data.local_mode;
     renderNav();
     const signup = account ? '' : `<a class="button" href="${escape(links.register)}">Создать аккаунт</a>`;
@@ -153,6 +200,88 @@ export function startPlayer(window) {
     applyFilters();
   }
 
+  function paintSection(payload) {
+    if (route === '/catalog') paintCatalog(payload);
+    else paintProfile(payload);
+  }
+
+  function resetPrivateSection() {
+    sectionEpoch++;
+    snapshots.clear();
+    sectionRequests.clear();
+    account = null;
+    data = undefined;
+    content.replaceChildren();
+    location.reload();
+  }
+
+  function openSection(path, push = true) {
+    if (!account || !window.history?.pushState || !sectionViews.has(path)) return false;
+    if (path === route && push && !waitingSection) return true;
+    if (push && path !== route) window.history.pushState(null, '', path);
+    const [active, title] = sectionViews.get(path);
+    const expectedId = account.id;
+    const epoch = ++sectionEpoch;
+    route = path;
+    params = new URLSearchParams(location.search);
+    demoRequested = [demoId, 'borrowed-time'].includes(params.get('demo'));
+    links = authLinks(demoRequested, window.demoAttribution);
+    document.title = title + ' — Детектум';
+    window.clearTimeout(clockTimer);
+    window.clearTimeout(refreshTimer);
+    if (dialog.open) dialog.close();
+    window.scrollTo?.(0, 0);
+    const exact = snapshots.get(snapshotKey(path));
+    const overview = snapshots.get('overview');
+    const cached = exact || (path === '/account' || path === '/catalog' ? overview : null);
+    const usable = cached?.payload.account?.id === expectedId;
+    if (usable) paintSection(cached.payload);
+    else {
+      waitingSection = true;
+      document.body.classList.add('cabinet-page');
+      content.innerHTML = cabinetFrame(active, `<h1>${title}</h1><p class="muted" role="status">Загружаем раздел…</p>`);
+    }
+    const finish = () => {
+      if (!waitingSection && ['/profile', '/history'].includes(path)) startUpdates();
+    };
+    if (usable && recent(exact)) {
+      finish();
+      return true;
+    }
+    loadSnapshot(path).then(payload => {
+      if (epoch !== sectionEpoch || departed) return;
+      if (payload.account?.id !== expectedId) {
+        resetPrivateSection();
+        return;
+      }
+      remember(path, payload);
+      if (path === '/account' && usable) {
+        // Update the two summaries without replacing the form being edited.
+        data = payload;
+        document.getElementById('account-statistics').innerHTML = accountStatistics(payload);
+        document.getElementById('account-orders').innerHTML = accountOrders(payload);
+      } else if (waitingSection || (!dialog.open && !document.activeElement?.matches?.('input,select,textarea,button,summary'))) {
+        paintSection(payload);
+      }
+      finish();
+    }).catch(error => {
+      if (epoch !== sectionEpoch || departed) return;
+      if (error.status === 401) {
+        resetPrivateSection();
+      } else if (waitingSection) {
+        content.innerHTML = cabinetFrame(active, `<h1>${title}</h1><p role="alert">Не удалось загрузить раздел.</p><button class="button" type="button" data-action="retry-section">Повторить</button>`);
+      } else {
+        if (path === '/account' && !data.stats) {
+          document.getElementById('account-statistics').textContent = 'Не удалось загрузить результаты.';
+          document.getElementById('account-orders').textContent = 'Не удалось загрузить покупки.';
+        }
+        toast('Не удалось обновить раздел');
+        finish();
+      }
+    });
+    return true;
+  }
+
   async function reload() {
     if (['/profile', '/history', '/account'].includes(route)) await loadProfile();
     else if (route === '/catalog') await loadCatalog();
@@ -168,7 +297,10 @@ export function startPlayer(window) {
 
   async function newGame(id) {
     if (!requireLogin()) return;
-    data = route === '/catalog' ? await catalogRequest() : await profileRequest();
+    const epoch = sectionEpoch;
+    const loaded = route === '/catalog' ? await catalogRequest() : await profileRequest();
+    if (epoch !== sectionEpoch || departed) return;
+    data = loaded;
     showDialog(...creationDialog(data, id));
   }
 
@@ -205,7 +337,7 @@ export function startPlayer(window) {
   }
 
   async function showHistory() {
-    location.href = '/history';
+    if (!openSection('/history')) location.href = '/history';
   }
 
   async function result(id) {
@@ -342,7 +474,7 @@ export function startPlayer(window) {
       case 'close':
         return dialog.close();
       case 'account':
-        if (account) location.href = '/account';
+        if (account && !openSection('/account')) location.href = '/account';
         return;
       case 'new-game':
         return newGame(id);
@@ -372,6 +504,8 @@ export function startPlayer(window) {
         el.setAttribute('aria-label', el.textContent + ' пароль');
         return;
       }
+      case 'retry-section':
+        return openSection(route, false);
       case 'reset-search':
         catalogFilter = 'all';
         catalogSearch = '';
@@ -379,6 +513,7 @@ export function startPlayer(window) {
         return applyFilters();
       case 'logout':
         await api('/logout', {});
+        sectionEpoch++; snapshots.clear(); sectionRequests.clear(); account = null;
         window.gameSession.clear();
         location.href = links.login;
         return;
@@ -395,7 +530,25 @@ export function startPlayer(window) {
     }
   }
 
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted || !sectionViews.has(route)) return;
+    departed = false;
+    sectionEpoch++;
+    account = null;
+    initialize();
+  });
+  window.addEventListener('popstate', () => {
+    if (location.pathname === route) return;
+    if (!openSection(location.pathname, false)) location.reload();
+  });
   document.addEventListener('click', (event) => {
+    const section = event.target.closest('a[data-cabinet-link]');
+    if (section && !event.defaultPrevented && (!event.button || event.button === 0)
+      && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+      && openSection(section.getAttribute('href'))) {
+      event.preventDefault();
+      return;
+    }
     const el = event.target.closest('[data-action]');
     if (el && !el.disabled) {
       el.disabled = true;
@@ -473,6 +626,7 @@ export function startPlayer(window) {
       case 'account-security': {
         const response = await api('/account', values, 'PATCH');
         account = response.account;
+        snapshots.clear();
         dialog.close();
         await reload();
         renderNav();
@@ -652,6 +806,15 @@ export function startPlayer(window) {
       renderNav();
       await openPage(payload);
       if (account && ['/profile', '/history'].includes(route)) startUpdates();
+      if (account && route === '/catalog') {
+        const owner = account.id;
+        window.requestIdleCallback?.(() => {
+          if (departed || account?.id !== owner || snapshots.has('overview')) return;
+          loadSnapshot('/profile').then(p => {
+            if (account?.id === owner && p.account?.id === owner) remember('/profile', p);
+          }).catch(() => {});
+        });
+      }
     } catch (error) {
       if (error.code === 'ROOM_FINISHED') {
         window.gameSession.clear();
@@ -730,9 +893,13 @@ export function startPlayer(window) {
     if (clocks.length && !departed) clockTimer = window.setTimeout(updateClocks, 1000);
   }
   async function refreshCabinet() {
-    if (departed || document.hidden || dialog.open) return;
+    if (departed || document.hidden || dialog.open || waitingSection || !data || !account) return;
+    const path = route, epoch = sectionEpoch, expectedId = account.id;
     try {
-      const latest = await profileRequest();
+      const latest = await profileRequest(path);
+      if (epoch !== sectionEpoch || departed) return;
+      if (latest.account?.id !== expectedId) { resetPrivateSection(); return; }
+      remember(path, latest);
       const changed =
         JSON.stringify(latest.games.map((g) => [g.id, g.state])) !==
         JSON.stringify(data.games.map((g) => [g.id, g.state]));
@@ -757,13 +924,16 @@ export function startPlayer(window) {
         }
       } else if (route === '/history' && document.getElementById('history-body'))
         renderHistory(document, data.games, data.products);
-    } catch {}
+    } catch (error) {
+      if (error.status === 401 && epoch === sectionEpoch && !departed) resetPrivateSection();
+    }
   }
   function startUpdates() {
     window.clearTimeout(refreshTimer);
+    const epoch = sectionEpoch;
     const next = async () => {
       await refreshCabinet();
-      if (!departed) refreshTimer = window.setTimeout(next, 30000);
+      if (!departed && epoch === sectionEpoch) refreshTimer = window.setTimeout(next, 30000);
     };
     refreshTimer = window.setTimeout(next, 30000);
   }
