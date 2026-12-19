@@ -6,6 +6,27 @@ const {browser,flush,loadPlayer}=require('./test-helpers/browser-runtime.cjs');
 const account={id:'qa-player',username:'Детектив'};
 const demo={id:'window-case',title:'Свидетель',description:'Демо-дело',cover:'/assets/home/window-case-demo.webp?v=20261218-witness',price:0,duration_seconds:2700,difficulty:1,max_attempts:3,attempts_left:3,owned:true};
 
+test('case descriptions open for owned and paid cases and offer a deliberate Telegram purchase path', async()=>{
+ const {caseDetails,purchaseInterest}=await import('../frontend/js/player/library.mjs');
+ const paid={...demo,id:'silence',title:'Дело <архив>',description:'Описание <улики>',price:2000,owned:false};
+ const owned=caseDetails(demo,[],account);
+ assert.match(owned,/45 мин/);assert.match(owned,/Демо-дело/);assert.match(owned,/data-action="new-game"/);
+ const details=caseDetails(paid,[],account);
+ assert.match(details,/Описание &lt;улики&gt;/);assert.match(details,/Хочу поиграть/);assert.doesNotMatch(details,/data-action="checkout"/);
+ const offer=purchaseInterest(paid);
+ assert.match(offer,/Онлайн-оплата пока недоступна/);assert.match(offer,/href="https:\/\/t.me\/detektum"/);assert.match(offer,/Дело &lt;архив&gt;/);assert.match(offer,/Вернуться к описанию/);assert.doesNotMatch(offer,/<form/);
+});
+
+test('opening a paid case and requesting purchase shows Telegram without creating an order', async()=>{
+ const paid={...demo,id:'silence',description:'Полное описание дела',price:2000,owned:false};
+ const b=await playerPage('/profile',true,'window-case',[paid]);await flush();
+ const dialog=b.element('player-dialog');dialog.showModal=()=>{dialog.open=true;};
+ const click=action=>b.document.emit('click',{target:{closest:selector=>selector==='[data-action]'?{dataset:{action,id:paid.id}}:null}});
+ click('case');await flush();assert.match(dialog.innerHTML,/Полное описание дела/);assert.match(dialog.innerHTML,/Хочу поиграть/);
+ click('purchase-interest');await flush();assert.match(dialog.innerHTML,/Написать в Telegram/);assert.match(dialog.innerHTML,/Онлайн-оплата пока недоступна/);
+ assert.equal(b.calls.filter(c=>c.url.includes('/orders')).length,0);
+});
+
 test('production publishes only the approved existing demo and keeps its actual scenario and content',async()=>{
  const calls=[],module={exports:{}};
  const query=async(sql,values=[])=>{calls.push({sql,values});return {rows:sql.startsWith('SELECT id,name')?[{id:9,name:'Время Взаймы',created_by:1},{id:6,name:'Ставка на молчание',created_by:1},{id:22,name:'Другой черновик',created_by:1},{id:3,name:'Человек у окна',created_by:1}]:[]};};
@@ -38,8 +59,8 @@ test('the published window case is renamed and gets its new poster within a sing
  assert.deepEqual(calls[1].values,[demo.title]);
 });
 
-async function playerPage(route,loggedIn=false,slug='window-case'){
- const profile={account,products:[demo],bundles:[],games:[],orders:[],local_mode:false,stats:{rank:0,total_players:1,played:0,purchased:0,rating:0}};
+async function playerPage(route,loggedIn=false,slug='window-case',extraProducts=[]){
+ const profile={account,products:[demo,...extraProducts],bundles:[],games:[],orders:[],local_mode:false,stats:{rank:0,total_players:1,played:0,purchased:0,rating:0}};
  const b=browser(call=>{
   if(call.url.endsWith('/session'))return new Response(JSON.stringify(loggedIn?{account}:{error:'Войдите'}),{status:loggedIn?200:401});
   if(call.url.endsWith('/profile'))return new Response(JSON.stringify(profile));

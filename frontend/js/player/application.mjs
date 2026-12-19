@@ -1,6 +1,6 @@
 import { showCaseFeedback } from './case-feedback.mjs?v=cabinet20261219';
 import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219';
-import { bundles, caseDetails, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-cover2';
+import { bundles, caseDetails, purchaseInterest, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-purchase1';
 import { profile, renderHistory, historyPage, accountPage, accountStatistics, accountOrders, cabinetFrame } from './profile.mjs?v=cabinet20261219-tabs5';
 import { markResultRead, resultNotice, resultPath } from './cabinet.mjs';
 import {
@@ -486,6 +486,11 @@ export function startPlayer(window) {
       case 'case': {
         const item = data.products.find((p) => p.id === id);
         if (item) showDialog(item.title, caseDetails(item, data.games, account));
+        return;
+      }
+      case 'purchase-interest': {
+        const item = data.products.find(p => p.id === id && !p.owned && p.price > 0);
+        if (item) showDialog('Купить дело', purchaseInterest(item));
         return;
       }
       case 'checkout':
