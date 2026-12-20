@@ -80,6 +80,24 @@ router.post('/invite/join',throttle,wrap(async(req,res)=>{
   }
   res.json(identity);
 }));
+// The account cookie is restricted to /api/player. Keep presence separate from game state.
+router.post('/room-presence', authenticateToken, wrap(async (req, res) => {
+  const browser = req.body?.browser;
+  if (typeof browser !== 'string' || !/^[a-f0-9]{32}$/.test(browser)) return res.sendStatus(400);
+  const identity = req.roomUser;
+  if (!identity) return res.sendStatus(403);
+  const { presence } = require('../services/roomPresence');
+  if (presence.recent(identity.room_id, browser)) return res.sendStatus(204);
+  await cabinet.shared.authorize(identity);
+  let account = null;
+  try { if (token(req)) account = await cabinet.authenticate(token(req)); }
+  catch (error) { if (error.status !== 401) throw error; }
+  const member = account && (await require('../services/playerDatabase').query(
+    'SELECT account_id FROM player_runs WHERE room_id=$1 AND account_id=$2', [identity.room_id, account.id]
+  )).rows[0];
+  presence.record(identity.room_id, browser, member?.account_id);
+  res.sendStatus(204);
+}));
 router.use(auth);
 router.get('/session',wrap(async(req,res)=>res.json({account:req.player,local_mode:localMode})));
 router.get('/profile',wrap(async(req,res)=>res.json({account:req.player,...await guests.profile(req.player.id,{includeDetails:req.get('X-Detectum-View')!=='overview'})})));

@@ -63,6 +63,13 @@ function createPlayerAdmin({query:rawQuery, transaction:rawTransaction, roomSync
     const found=ordinary.filter(r=>(r.name+' '+r.title+' '+(r.owner_name||'')).toLocaleLowerCase('ru').includes(p.search.toLocaleLowerCase('ru')));
     return {items:found.slice(p.offset,p.offset+p.limit).map(r=>({...r,answers_submitted:!!r.answers_submitted,remaining_seconds:remainingSeconds(r)})),total:found.length,page:p.page,pages:Math.max(1,Math.ceil(found.length/p.limit))};
   }
+  async function roomPresence(admin,id) {
+    const room = await roomIdentity(admin,id);
+    const { rows } = await query(`SELECT a.id,a.username,g.is_owner
+      FROM player_runs g JOIN player_accounts a ON a.id=g.account_id
+      WHERE g.room_id=$1 ORDER BY g.is_owner DESC,g.created_at,g.id`, [id]);
+    return require('./roomPresence').presence.summary(id, rows, room.state==='finished');
+  }
   async function room(admin,id) {
     await roomIdentity(admin,id);await roomSync(id);await finalizeRoom(id);
     const r=await roomIdentity(admin,id);
@@ -162,6 +169,6 @@ function createPlayerAdmin({query:rawQuery, transaction:rawTransaction, roomSync
     staff(admin);
     return (await query(`SELECT j.id,j.admin_name,j.action,j.account_id,j.room_id,j.reason,j.payload,j.created_at FROM player_admin_audit j WHERE ($2='' OR j.account_id=$2) AND ($3=0 OR j.room_id=$3) AND (${superAdmin(admin)?'1=1':"EXISTS (SELECT 1 FROM rooms r WHERE r.id=j.room_id AND r.created_by=$1) OR (j.action='scoring_settings' AND j.admin_id=$1)"}) ORDER BY j.created_at DESC,j.id DESC LIMIT 100`,[admin.id,filters.account_id||'',Number(filters.room_id)||0])).rows.map(j=>({...j,payload:JSON.parse(j.payload)}));
   }
-  return {init,players,player,rooms,room,otherSharedRooms,grant,control,journal,setHouses(service){houses=service;}};
+  return {init,players,player,rooms,room,roomPresence,otherSharedRooms,grant,control,journal,setHouses(service){houses=service;}};
 }
 module.exports={createPlayerAdmin};

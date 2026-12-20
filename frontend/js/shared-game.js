@@ -48,7 +48,26 @@
     const message=document.getElementById('shared-status');if(message)message.textContent=state.room.state==='pending'?'Команда собирается. Таймер ещё не запущен.':state.room.state==='paused'?'Пауза. Оставшееся время сохранено.':state.room.state==='finished'?'Дело завершено.':access?.is_owner?'Расследование идёт.':'Общая игра команды';
     if(previous?.room.state==='pending'&&state.room.state!=='pending'&&document.getElementById('questions')?.classList.contains('active'))renderQuestions();
   }
-  async function refresh(){try{const state=await request('/state');apply(state);if(document.body.classList.contains('board-open'))await window.investigationBoard?.refresh?.();return true;}catch(_){return false;}}
+  let lastPresence = -Infinity;
+  function pingPresence() {
+    if (document.hidden || performance.now() - lastPresence < 20000) return;
+    lastPresence = performance.now();
+    try {
+      // Scope the random browser identifier to this room. Tabs share it, rooms don't.
+      const key = 'detectum-presence-' + room.id;
+      let browser = localStorage.getItem(key);
+      if (!/^[a-f0-9]{32}$/.test(browser)) {
+        browser = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem(key, browser);
+      }
+      void fetch('/api/player/room-presence', {
+        method:'POST', credentials:'same-origin', headers:{
+          'Content-Type':'application/json', Authorization:'Bearer '+store.getItem('token')
+        }, body:JSON.stringify({browser})
+      }).catch(() => {});
+    } catch (_) { /* Presence is optional and never affects play. */ }
+  }
+  async function refresh(){try{const state=await request('/state');apply(state);if(state.room.state!=='finished')pingPresence();if(document.body.classList.contains('board-open'))await window.investigationBoard?.refresh?.();return true;}catch(_){return false;}}
   let copyToastTimer;
   function setupMobileTimerControls(bar){
     const host=document.getElementById('mobileTimerControls');

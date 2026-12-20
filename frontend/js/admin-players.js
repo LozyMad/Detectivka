@@ -77,6 +77,25 @@
     <div class="pa-section"><h5>Комнаты и результаты</h5>${games.length?games.map(g=>`<div class="pa-row"><div><strong>${escape(g.name)}</strong><small>${escape(g.title)} · ${g.attempt_number?'попытка '+g.attempt_number:'участник'}${g.result_status==='graded'?' · '+g.score+' гонорара':g.result_status==='pending_review'?' · ожидает проверки':''}</small>${badge(g)}</div>${g.is_shared?`<button class="btn btn-sm btn-outline-primary" data-pa-open="rooms" data-id="${escape(g.id)}">Комната</button>`:'<small>Отдельная команда</small>'}</div>`).join(''):'<p class="pa-muted">Игрок ещё не создавал комнаты.</p>'}</div>
     <div class="pa-section"><h5>История действий</h5>${journal(data.journal)}</div>`;
   }
+  let presenceTimer;
+  function refreshPresence(id, section) {
+    clearTimeout(presenceTimer);
+    const run = async () => {
+      if (!section?.isConnected || selected?.type !== 'rooms' || String(selected.id) !== String(id)) return;
+      if (!document.hidden) {
+        try {
+          const data = await request('/rooms/'+encodeURIComponent(id)+'/presence');
+          if (!section.isConnected) return;
+          section.innerHTML = `<h5>Участники комнаты</h5><p>${data.finished ? 'Комната завершена.' : 'Сейчас в игре: '+escape(data.browsers)+' брауз. · '+escape(data.active_accounts)+' акк. · '+escape(data.guests)+' гостевых подключ.'}</p>
+          ${data.members.map(member => `<p><button class="btn btn-sm btn-outline-primary" data-pa-open="players" data-id="${escape(member.id)}">${escape(member.username)}</button>${member.is_owner?' · создатель':''}${data.finished?'': ' · активных браузеров: '+escape(member.browsers)}</p>`).join('') || '<p class="pa-muted">Нет зарегистрированных участников.</p>'}
+          ${data.finished?'':'<p class="pa-muted small">Сигнал за последние 60 секунд. Это браузеры, не физические устройства.</p>'}`;
+          if (data.finished) return;
+        } catch (_) { if(section.isConnected) section.innerHTML='<h5>Участники комнаты</h5><p class="pa-muted">Не удалось обновить подключения.</p>'; }
+      }
+      if(section.isConnected && selected?.type === 'rooms' && String(selected.id) === String(id)) presenceTimer=setTimeout(run,15000);
+    };
+    void run();
+  }
   function roomCard(data){
     const {room:r,owner,run}=data;
     const options=(r.state==='pending'?['start','add_time']:r.state==='running'?['pause','add_time','finish']:r.state==='paused'?['resume','add_time','finish']:[])
@@ -84,13 +103,14 @@
     const names={start:'Начать игру',pause:'Приостановить таймер',resume:'Продолжить игру',add_time:'Добавить время',finish:'Завершить комнату'};
     return `<div class="pa-top"><div><span class="pa-eyebrow">Общая комната №${escape(r.id)}</span><h4>${escape(r.name)}</h4><p class="pa-muted">${escape(r.title)}</p>${badge(r)}</div><button class="btn btn-sm btn-outline-secondary" data-pa-close>Закрыть</button></div>
     <div class="pa-section"><p>${owner?`Создатель: <button class="btn btn-sm btn-outline-primary" data-pa-open="players" data-id="${escape(owner.id)}">${escape(owner.username)}</button>`:'Создана организатором'}</p><p>Длительность: ${Math.round(r.duration_seconds/60)} мин${run?' · попытка '+run.attempt_number:''}<br>Осталось: <strong data-pa-seconds="${escape(r.remaining_seconds)}" data-pa-running="${r.state==='running'}" data-pa-at="${Date.now()}">${clock(r.remaining_seconds)}</strong></p>${data.invite_path?`<label>Ссылка для команды<div class="pa-invite"><input class="form-control" readonly data-pa-link value="${escape(location.origin+data.invite_path)}"><button class="btn btn-outline-primary" data-pa-copy type="button">Копировать</button></div></label>`:'<p class="pa-muted">Вход в завершённую комнату закрыт.</p>'}</div>
+    <div class="pa-section" data-pa-presence><h5>Участники комнаты</h5><p class="pa-muted">Проверяем подключения…</p></div>
     ${options.length?`<div class="pa-section"><h5>Управление игрой</h5><form class="pa-form" data-pa-form="control" data-id="${escape(r.id)}" data-pa-consumes="${!!run}"><label>Действие<select class="form-select" name="action">${options.map(a=>`<option value="${a}">${names[a]}</option>`).join('')}</select></label><label data-pa-minutes hidden>Добавить минут<input class="form-control" name="minutes" type="number" min="1" max="240" value="15"></label><label>Причина<textarea class="form-control" name="reason" required minlength="3" maxlength="500" rows="2" placeholder="Комментарий для журнала действий"></textarea></label><p class="pa-muted small" data-pa-finish hidden>Завершение закроет игру для всей команды${run?' и спишет одну попытку у создателя':''}. Организатор может завершить комнату даже без отправленных ответов.</p><button class="btn btn-primary" type="submit">Выполнить действие</button></form></div>`:'<p class="pa-muted pa-section">Комната завершена. История и результат сохранены.</p>'}
     ${data.scoring&&r.state==='finished'&&r.game_start_time?`<div class="pa-section"><h5>Гонорар команды</h5><p>${data.scoring.fee==null?'Ожидает проверки':Number(data.scoring.fee).toLocaleString('ru-RU')+' из '+Number(data.scoring.max_fee).toLocaleString('ru-RU')}</p><p class="pa-muted">Ответы: ${data.scoring.points==null?'не опубликованы':data.scoring.points+' из '+data.scoring.max_points} · поездки: ${data.scoring.trips??0}</p><a class="btn btn-sm btn-outline-primary" href="/player-reviews.html?room=${r.id}">Проверить ответы</a></div>`:''}
     <div class="pa-section"><h5>${data.answers_submitted?'Отправленные ответы':'Черновики ответов'}</h5>${data.questions.map(q=>`<div class="pa-answer"><strong>${escape(q.question_text)}</strong><p>${escape(q.answer_text||'Ответ пока не заполнен')}</p></div>`).join('')||'<p class="pa-muted">Вопросы не добавлены.</p>'}</div><div class="pa-section"><h5>Общие заметки</h5><div class="pa-notes">${escape(data.notes||'Заметок пока нет.')}</div></div><div class="pa-section"><h5>История действий</h5>${journal(data.journal)}</div>`;
   }
   async function detail(type,id,scroll=false){
     const seq=++detailSequence;message('paError','');
-    try{const data=await request((type==='settings'?'/scoring/settings/':'/'+type+'/')+encodeURIComponent(id));if(seq!==detailSequence)return;selected={type,id};byId('paDetail').innerHTML=type==='players'?playerCard(data):type==='settings'?settingsCard(data):roomCard(data);byId('paDetail').querySelectorAll('form').forEach(updateForm);if(scroll&&window.innerWidth<1150)byId('paDetail').scrollIntoView({behavior:'smooth',block:'start'});}
+    try{const data=await request((type==='settings'?'/scoring/settings/':'/'+type+'/')+encodeURIComponent(id));if(seq!==detailSequence)return;selected={type,id};byId('paDetail').innerHTML=type==='players'?playerCard(data):type==='settings'?settingsCard(data):roomCard(data);byId('paDetail').querySelectorAll('form').forEach(updateForm);if(type==='rooms')refreshPresence(id,byId('paDetail').querySelector('[data-pa-presence]'));if(scroll&&window.innerWidth<1150)byId('paDetail').scrollIntoView({behavior:'smooth',block:'start'});}
     catch(e){if(seq===detailSequence)message('paError',e.message);}
   }
   function updateForm(form){
@@ -134,7 +154,7 @@
   }
   function detach(){
     if(!initialized)return;
-    clearTimeout(searchTimer);
+    clearTimeout(searchTimer);clearTimeout(presenceTimer);
     contextVersion++;listSequence++;detailSequence++;
     selected=null;routeId=null;
   }
