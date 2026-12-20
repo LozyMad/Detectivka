@@ -565,3 +565,24 @@ body:not(.cabinet-page) .footer-cabinet-help { display: none; }
   .profile-side-content { padding: 0 18px 18px; }
   .profile-page .password-row input { padding-right: 64px; }
 }
+
+/* A compact first action leaves room for the rest of the library. */
+@media (min-width:761px) {
+  .cabinet-page .scroll-target { scroll-margin-top: 170px; }
+  .library-feature { grid-template-columns: 152px minmax(0,1fr); gap: 30px; min-height: 0; padding: 22px; }
+  .feature-art { grid-column: 1; grid-row: 1; width: 152px; height: 228px; max-height: none; }
+  .feature-copy, .feature-review .feature-copy { grid-column: 2; grid-row: 1; padding: 4px 0; }
+  .feature-copy h3 { margin: 8px 0 10px; font-size: 28px; }
+  .feature-note { margin-top: 12px; }
+  .feature-actions { margin-top: 18px; }
+}
+@media (max-width:760px) {
+  .library-feature { grid-template-columns: 92px minmax(0,1fr); gap: 0 16px; padding: 18px; }
+  .feature-art { grid-column: 1; grid-row: 1 / span 3; }
+  .feature-kicker, .feature-copy h3, .feature-copy .case-meta { grid-column: 2; }
+  .feature-copy h3 { font-size: 21px; line-height: 1.25; }
+  .feature-note { margin-top: 16px; }
+  .feature-actions { flex-wrap: wrap; }
+  .player-workspace .feature-actions .button { flex: 1 1 auto; }
+  .player-workspace .feature-actions .button.secondary { flex: 1 1 auto; padding-inline: 10px; }
+}
