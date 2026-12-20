@@ -1,8 +1,8 @@
 import { waitingCabinet, completedCabinet } from './waiting-result.mjs?v=20261219-result2';
 import { showCaseFeedback } from './case-feedback.mjs?v=cabinet20261219';
-import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219';
-import { bundles, caseDetails, purchaseInterest, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-full-posters1';
-import { profile, renderHistory, historyPage, accountPage, accountStatistics, accountOrders, cabinetFrame } from './profile.mjs?v=cabinet20261219-full-posters1';
+import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219-profile2';
+import { bundles, caseDetails, purchaseInterest, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-profile2';
+import { profile, renderHistory, historyPage, accountPage, accountStatistics, accountOrders, cabinetFrame } from './profile.mjs?v=cabinet20261219-profile2';
 import { markResultRead, resultNotice, resultPath } from './cabinet.mjs';
 import {
   creationDialog,
@@ -587,8 +587,13 @@ export function startPlayer(window) {
     }
     if (event.target.name === 'email' && event.target.closest('[data-form="account"]')) {
       const form = event.target.closest('form'), changed = event.target.value.trim().toLowerCase() !== account.email;
-      form.querySelector('[data-email-change-hint]').hidden = !changed;
-      if (changed) form.querySelector('.account-security').open = true;
+      form.querySelector('[data-email-confirmation]').hidden = !changed;
+      form.elements.current_password.required = changed;
+    }
+    const profileForm = event.target.closest('[data-form="account"]');
+    if (profileForm) {
+      const dirty = ['username','city','email','phone','telegram','vk'].some(key => profileForm.elements[key].value !== String(account[key] || ''));
+      profileForm.querySelector('[data-profile-status]').textContent = dirty ? 'Есть несохранённые изменения' : '';
     }
     if (event.target.id !== 'catalog-search') return;
     catalogSearch = event.target.value;

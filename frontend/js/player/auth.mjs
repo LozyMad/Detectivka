@@ -109,29 +109,45 @@ export function authPage(kind, demo, links, localMode) {
 }
 
 export function accountForm(account) {
-  return `<form data-form="account" method="post">${formError}
-      <section class="account-section">
-      <h3 class="form-section-title">Основная информация</h3>
+  return `<form data-form="account" class="profile-edit-form" method="post">
+      <section class="profile-form-section">
+      <div class="profile-section-heading"><h2>Личные данные</h2></div>
       <div class="profile-field-grid">
         ${field('Как к вам обращаться', 'username', 'text', account.username, 'required minlength="2" maxlength="40" autocomplete="nickname"')}
-        ${field('Email', 'email', 'email', account.email, 'required maxlength="254" autocomplete="email"')}
-        ${field('Телефон', 'phone', 'tel', account.phone || '', 'maxlength="32" autocomplete="tel" placeholder="+7 999 123-45-67"')}
-        ${field('Город <small>по желанию</small>', 'city', 'text', account.city || '', 'maxlength="100" autocomplete="address-level2" placeholder="Например, Санкт-Петербург"')}
+        ${field('Город <small>по желанию</small>', 'city', 'text', account.city || '', 'maxlength="100" autocomplete="address-level2" placeholder="Например, Казань"')}
       </div>
-      <p class="muted form-hint" data-email-change-hint hidden>Для смены почты введите текущий пароль в блоке ниже.</p>
-      </section><section class="account-section">
-      <div class="profile-optional-heading"><h3 class="form-section-title">Социальные профили</h3><span>По желанию</span></div>
+      </section><section class="profile-form-section">
+      <div class="profile-section-heading"><h2>Контакты</h2></div>
       <div class="profile-field-grid">
-        ${field('Telegram', 'telegram', 'text', account.telegram || '', 'maxlength="100" autocapitalize="none" spellcheck="false" placeholder="@username или t.me/username"')}
-        ${field('VK', 'vk', 'text', account.vk || '', 'maxlength="150" autocapitalize="none" spellcheck="false" placeholder="vk.com/username"')}
+        ${field('Email', 'email', 'email', account.email, 'required maxlength="254" autocomplete="email"')}
+        ${field('Телефон', 'phone', 'tel', account.phone || '', 'maxlength="40" autocomplete="tel" placeholder="+7 999 123-45-67"')}
       </div>
-      <p class="muted form-hint">Эти данные не публикуются. <a class="profile-privacy-link" href="/player-privacy.html" target="_blank" rel="noopener">О хранении данных</a></p>
-      </section><details class="profile-details account-security"><summary>Пароль и безопасность</summary>
-        <p class="muted form-hint">Для изменения почты или пароля введите текущий пароль. Для остальных полей он не нужен.</p>
-        ${password('Текущий пароль', 'current_password', 'current-password', false)}
-        ${password('Новый пароль (необязательно)', 'new_password', 'new-password', false)}
-        ${password('Повторите новый пароль', 'confirm_password', 'new-password', false)}
-      </details>
-      <div class="profile-save"><button type="submit" class="button">Сохранить изменения</button></div>
-    </form><div class="account-logout">${button('Выйти из аккаунта', 'logout', '', true)}</div>`;
+      <div class="profile-email-confirmation" data-email-confirmation hidden>
+        <p data-email-change-hint>Для смены почты подтвердите действие текущим паролем.</p>
+        ${field('Текущий пароль для смены почты', 'current_password', 'password', '', 'maxlength="72" autocomplete="current-password"')}
+      </div>
+      </section><section class="profile-form-section">
+      <div class="profile-section-heading"><h2>Социальные профили</h2><span>По желанию</span></div>
+      <div class="profile-field-grid">
+        ${field('Telegram', 'telegram', 'text', account.telegram || '', 'maxlength="100" autocapitalize="none" spellcheck="false" placeholder="@username"')}
+        ${field('ВКонтакте', 'vk', 'text', account.vk || '', 'maxlength="150" autocapitalize="none" spellcheck="false" placeholder="vk.com/username"')}
+      </div>
+      <p class="profile-section-note">Укажите имя пользователя или ссылку на ваш профиль.</p>
+      </section><div class="profile-form-footer">${formError}
+        <p class="profile-edit-status" data-profile-status role="status" aria-live="polite"></p>
+        <button type="submit" class="button">Сохранить изменения</button>
+      </div>
+    </form>`;
+}
+
+export function accountPasswordForm(account) {
+  return `<form data-form="account-security" class="profile-password-form" method="post">
+    <input type="hidden" name="username" value="${escape(account.username)}">
+    <input type="hidden" name="email" value="${escape(account.email)}">
+    <p class="profile-section-note">Для смены пароля понадобится текущий. После смены остальные сеансы будут завершены.</p>
+    ${password('Текущий пароль', 'current_password', 'current-password')}
+    ${password('Новый пароль', 'new_password', 'new-password')}
+    ${password('Повторите новый пароль', 'confirm_password', 'new-password')}
+    ${formError}<button type="submit" class="button secondary">Сменить пароль</button>
+  </form>`;
 }

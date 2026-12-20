@@ -2,7 +2,7 @@ import { button, date, escape, money, statuses, time } from './ui.mjs';
 import { library, libraryFeature } from './library.mjs?v=cabinet20261219-full-posters1';
 import { resultState, resultNotice, statistics, orders } from './cabinet.mjs';
 import { gameActions } from './rooms.mjs?v=cabinet20261219';
-import { accountForm } from './auth.mjs?v=cabinet20261219';
+import { accountForm, accountPasswordForm } from './auth.mjs?v=cabinet20261219-profile2';
 import { canReview } from './feedback.mjs?v=cabinet20261219';
 
 function historyEntry(game, products) {
@@ -70,5 +70,16 @@ export function accountOrders(data) {
 }
 
 export function accountPage(data) {
-  return cabinetFrame('account-settings', `<section id="account-settings"><div class="section-heading"><h1>Мой профиль</h1></div><div class="profile-identity"><span class="profile-avatar" aria-hidden="true">${escape([...data.account.username][0]?.toLocaleUpperCase('ru') || 'Д')}</span><div><strong>${escape(data.account.username)}</strong><p>${escape(data.account.email)}</p></div><span class="profile-private">Личные данные</span></div><div class="profile-form-panel">${accountForm(data.account)}</div><details class="profile-details"><summary>Результаты расследований</summary><div id="account-statistics">${accountStatistics(data)}</div></details><details class="profile-details"><summary>История покупок</summary><div id="account-orders">${accountOrders(data)}</div></details></section>`);
+  const initials = data.account.username.trim().split(/\s+/).slice(0,2).map(part => [...part][0]).join('').toLocaleUpperCase('ru');
+  return cabinetFrame('account-settings', `<section id="account-settings" class="profile-page">
+    <div class="section-heading"><h1>Мой профиль</h1></div>
+    <div class="profile-account-banner"><span class="profile-account-avatar" aria-hidden="true">${escape(initials || 'Д')}</span><div class="profile-account-name"><strong>${escape(data.account.username)}</strong><p>${escape(data.account.email)}</p></div><a class="profile-data-note" href="/player-privacy.html" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z"/><path d="m8 12 3 3 5-6"/></svg><span>Данные профиля<br>не публикуются</span></a></div>
+    <div class="profile-settings-layout"><div class="profile-form-card">${accountForm(data.account)}</div>
+      <aside class="profile-sidebar" aria-label="Настройки аккаунта">
+        <details class="profile-side-card"><summary><span>Пароль и безопасность</span></summary><div class="profile-side-content">${accountPasswordForm(data.account)}</div></details>
+        <details class="profile-side-card"><summary><span>Результаты расследований</span></summary><div class="profile-side-content" id="account-statistics">${accountStatistics(data)}</div></details>
+        <details class="profile-side-card"><summary><span>История покупок</span></summary><div class="profile-side-content" id="account-orders">${accountOrders(data)}</div></details>
+        <div class="profile-signout">${button('Выйти из аккаунта','logout','',true)}</div>
+      </aside>
+    </div></section>`);
 }

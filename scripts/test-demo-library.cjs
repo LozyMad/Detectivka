@@ -310,3 +310,29 @@ test('loading account summaries in the background does not replace the editable 
  assert.match(b.element('account-orders').innerHTML,/Покупок пока нет/);
  assert.doesNotMatch(b.element('account-statistics').innerHTML,/Загружаем/);
 });
+
+test('profile editing and password changes use separate forms without duplicate password controls',async()=>{
+ const {accountForm,accountPasswordForm}=await import('../frontend/js/player/auth.mjs');
+ const owner={...account,email:'qa@example.test',city:'Казань',telegram:'@detective_team',vk:'https://vk.com/detective.test'};
+ const details=accountForm(owner),security=accountPasswordForm(owner);
+ assert.match(details,/data-form="account"/);assert.match(details,/data-email-confirmation hidden/);
+ assert.match(details,/name="city"[^>]*value="Казань"/);
+ assert.doesNotMatch(details,/name="new_password"|name="confirm_password"|id="auth-current_password"/);
+ assert.match(security,/data-form="account-security"/);assert.match(security,/type="hidden" name="email" value="qa@example.test"/);
+ assert.doesNotMatch(security,/name="phone"|name="city"|name="telegram"|name="vk"/);
+});
+
+test('email confirmation appears only while email changes; ordinary contacts remain editable without a password',async()=>{
+ const owner={...account,email:'qa@example.test',phone:'+12025550101',city:'',telegram:'',vk:''};
+ const payload={account:owner,products:[demo],bundles:[],games:[],orders:[],stats:{played:0,rating:0}};
+ const b=browser(call=>new Response(JSON.stringify(call.url.endsWith('/session')?{account:owner}:payload)));
+ b.window.location.pathname='/account';b.sandbox.location=b.window.location;
+ await loadPlayer(b);await flush();
+ const confirmation={hidden:true},status={textContent:''};
+ const form={elements:Object.fromEntries(['username','city','email','phone','telegram','vk'].map(key=>[key,{value:owner[key]||''}])),querySelector:s=>s==='[data-email-confirmation]'?confirmation:status};
+ form.elements.current_password={required:false};
+ const change=(name,value)=>{form.elements[name].value=value;b.document.emit('input',{target:{name,value,closest:()=>form}});};
+ change('email','new@example.test');assert.equal(confirmation.hidden,false);assert.equal(form.elements.current_password.required,true);assert.match(status.textContent,/несохранённые/);
+ change('email',owner.email);assert.equal(confirmation.hidden,true);assert.equal(form.elements.current_password.required,false);assert.equal(status.textContent,'');
+ change('city','Казань');assert.equal(form.elements.current_password.required,false);assert.match(status.textContent,/несохранённые/);
+});
