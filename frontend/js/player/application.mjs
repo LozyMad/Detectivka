@@ -1,8 +1,8 @@
 import { waitingCabinet, completedCabinet } from './waiting-result.mjs?v=20261219-result2';
 import { showCaseFeedback } from './case-feedback.mjs?v=cabinet20261219';
-import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219-centered4';
-import { bundles, caseDetails, purchaseInterest, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-centered4';
-import { profile, renderHistory, historyPage, accountPage, accountStatistics, accountOrders, cabinetFrame } from './profile.mjs?v=cabinet20261219-centered4';
+import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219-centered5';
+import { bundles, caseDetails, purchaseInterest, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-centered5';
+import { profile, renderHistory, historyPage, accountPage, accountStatistics, accountOrders, cabinetFrame } from './profile.mjs?v=cabinet20261219-centered5';
 import { markResultRead, resultNotice, resultPath } from './cabinet.mjs';
 import {
   creationDialog,

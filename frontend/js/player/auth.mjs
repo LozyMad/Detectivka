@@ -63,7 +63,7 @@ function formContent(kind, demo, links, localMode) {
           field('Email', 'email', 'email', '', 'required autocomplete="email"') +
           password('Пароль', 'password', 'current-password'),
         submit: 'Войти',
-        links: `<a href="${escape(links.register)}">Создать аккаунт</a><a href="${escape(links.forgot)}">Забыли пароль?</a>`,
+        links: `<a href="${escape(links.register)}">Создать аккаунт</a>${localMode ? `<a href="${escape(links.forgot)}">Забыли пароль?</a>` : ''}`,
       };
     case 'reset':
       return {

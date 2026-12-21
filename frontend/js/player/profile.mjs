@@ -2,7 +2,7 @@ import { button, date, escape, money, statuses, time } from './ui.mjs';
 import { library, libraryFeature } from './library.mjs?v=cabinet20261219-full-posters1';
 import { resultState, resultNotice, statistics, orders } from './cabinet.mjs';
 import { gameActions } from './rooms.mjs?v=cabinet20261219';
-import { accountForm, accountPasswordForm, accountMarketingForm } from './auth.mjs?v=cabinet20261219-centered4';
+import { accountForm, accountPasswordForm, accountMarketingForm } from './auth.mjs?v=cabinet20261219-centered5';
 import { canReview } from './feedback.mjs?v=cabinet20261219';
 
 function historyEntry(game, products) {
