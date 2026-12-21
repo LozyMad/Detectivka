@@ -77,7 +77,7 @@ async function playerPage(route,loggedIn=false,slug='window-case',extraProducts=
 test('guest sees free demo registration and can switch to login without losing the chosen case',async()=>{
  const b=await playerPage('/register');await flush();
  const html=b.element('content').innerHTML;
- assert.match(html,/Играть в дело «Свидетель» бесплатно/);
+ assert.match(html,/Создать аккаунт/);
  assert.match(html,/После регистрации.*в вашей библиотеке бесплатно/);
  assert.match(html,/\/account-login\?demo=window-case/);
  assert.equal(b.window.location.href,'');

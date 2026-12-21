@@ -1,8 +1,8 @@
 import { waitingCabinet, completedCabinet } from './waiting-result.mjs?v=20261219-result2';
 import { showCaseFeedback } from './case-feedback.mjs?v=cabinet20261219';
-import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219-legal1';
-import { bundles, caseDetails, purchaseInterest, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-legal1';
-import { profile, renderHistory, historyPage, accountPage, accountStatistics, accountOrders, cabinetFrame } from './profile.mjs?v=cabinet20261219-legal1';
+import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219-register2';
+import { bundles, caseDetails, purchaseInterest, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-register2';
+import { profile, renderHistory, historyPage, accountPage, accountStatistics, accountOrders, cabinetFrame } from './profile.mjs?v=cabinet20261219-register2';
 import { markResultRead, resultNotice, resultPath } from './cabinet.mjs';
 import {
   creationDialog,
@@ -31,6 +31,7 @@ export function startPlayer(window) {
     '/forgot-password': 'forgot',
     '/reset-password': 'reset',
   }[route];
+  if (authRoute === 'register') document.body.classList.add('registration-page');
   let account = null;
   let data;
   let sectionEpoch = 0;

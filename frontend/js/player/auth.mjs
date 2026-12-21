@@ -20,7 +20,7 @@ function formContent(kind, demo, links, localMode) {
   switch (kind) {
     case 'register':
       return {
-        title: demo ? 'Играть в дело «Свидетель» бесплатно' : 'Создать аккаунт',
+        title: 'Создать аккаунт',
         note: demo
           ? 'После регистрации демо «Свидетель» появится в вашей библиотеке бесплатно.'
           : 'Библиотека дел и история прохождений в одном месте.',
@@ -42,15 +42,15 @@ function formContent(kind, demo, links, localMode) {
           ) +
           password('Пароль', 'password') +
           password('Повторите пароль', 'confirm_password') +
-          `<input type="hidden" name="consent_version" value="${consentVersion}">
+          `<input type="hidden" name="consent_version" value="${consentVersion}"><div class="registration-consents">
           <label class="check"><input type="checkbox" name="accept_terms" required>
             <span>Принимаю <a href="/player-terms.html" target="_blank" rel="noopener">пользовательское соглашение</a>.</span>
           </label><label class="check"><input type="checkbox" name="accept_personal" required>
             <span>Даю <a href="/player-consent.html" target="_blank" rel="noopener">согласие на обработку персональных данных</a>. <a href="/player-privacy.html" target="_blank" rel="noopener">Политика конфиденциальности</a>.</span>
           </label><label class="check"><input type="checkbox" name="accept_marketing">
             <span>Согласен получать <a href="/player-marketing-consent.html" target="_blank" rel="noopener">новости, персональные предложения и рекламные сообщения Детектума</a>.</span>
-          </label>`,
-        submit: 'Зарегистрироваться',
+          </label></div>`,
+        submit: demo ? 'Зарегистрироваться бесплатно' : 'Зарегистрироваться',
         links: `<a href="${escape(links.login)}">Уже есть аккаунт? Войти</a>`,
       };
     case 'login':
@@ -91,6 +91,24 @@ function formContent(kind, demo, links, localMode) {
 
 export function authPage(kind, demo, links, localMode) {
   const form = formContent(kind, demo, links, localMode);
+  if (kind === 'register') {
+    return `<div class="registration-layout">
+      <div class="registration-promo" aria-hidden="true">
+        <p class="registration-promo-kicker">Детективная игра онлайн</p>
+        <h2>Город хранит <span>тайны.</span><br>Раскройте их.</h2>
+        <figure class="registration-art"><img src="/assets/home/evidence-560.webp" srcset="/assets/home/evidence-560.webp 560w, /assets/home/evidence-850.webp 850w" sizes="(max-width: 760px) 1px, 42vw" alt="" width="1122" height="1402"></figure>
+        <p class="registration-promo-caption">Расследуйте преступления вместе с друзьями.</p>
+      </div>
+      <div class="registration-form auth-form">
+        <h1>${form.title}</h1>
+        <p class="registration-intro">${form.note}</p>
+        <form data-form="register" method="post">
+          ${formError}${form.fields}<button class="button registration-submit" type="submit">${form.submit}</button>
+        </form>
+        <div class="auth-links">${form.links}</div>
+      </div>
+    </div>`;
+  }
   return `<div class="auth-layout">
     <aside class="auth-art">
 
