@@ -24,7 +24,7 @@ async function fixture(t,localMode=true){
  const seed=(id,scenario,price,rubric)=>query(`INSERT INTO player_products (id,scenario_id,title,description,cover,price,duration_seconds,difficulty,max_attempts,rubric,solution) VALUES ($1,$2,$1,'Description','/cover.webp',$3,7200,1,3,$4,'Solution')`,[id,scenario,price,rubric]);
  await seed('demo',1,0,JSON.stringify([{question_id:1,answers:['Анна Лебедева']}]));await seed('paid',2,2000,null);
  t.after(()=>new Promise(resolve=>db.close(resolve)));
- const registration=(email='detective@example.test')=>({username:'Детектив',email,password:'secret-password',confirm_password:'secret-password',phone:'+12025550101',accept_terms:true});
+ const registration=(email='detective@example.test')=>({username:'Детектив',email,password:'secret-password',confirm_password:'secret-password',phone:'+12025550101',accept_terms:true,accept_personal:true,consent_version:"player-legal-2026-12-19-v1"});
  const account=await store.register(registration());
  const start=(extra={})=>store.start(account.account.id,{product_id:'demo',team_name:'Команда',team_password:'team-secret',request_key:randomUUID(),...extra});
  // These fixtures exercise answers after the standard 15-minute investigation period.
@@ -496,4 +496,33 @@ test('catalog summary preserves current and completed games without leaking othe
  assert.ok(!Object.hasOwn(summary,'stats')&&!Object.hasOwn(summary,'orders'));
  assert.equal(summary.games.length,2);
  assert.ok(Object.hasOwn(await f.store.profile(id),'stats'));
+});
+
+test('player legal documents require an affirmative current consent and marketing can be withdrawn', async t => {
+  const f = await fixture(t);
+  const version = require('../backend/services/playerConsents').VERSION;
+  await rejected(f.store.register({...f.registration('no-consent@example.test'),accept_personal:false}),400);
+  await rejected(f.store.register({...f.registration('stale@example.test'),consent_version:'old'}),409);
+  assert.equal(f.account.account.personal_consent,true);
+  assert.equal(f.account.account.marketing_consent,false);
+  const signed = await f.store.register({...f.registration('marketing@example.test'),accept_marketing:true});
+  const id = signed.account.id;
+  assert.equal(signed.account.marketing_consent,true);
+  const events = (await f.query('SELECT purpose,document_version,granted,confirmed_at FROM player_consent_events WHERE account_id=$1',[id])).rows;
+  assert.deepEqual(events.map(e=>e.purpose).sort(),['marketing','personal','terms']);
+  assert.ok(events.every(e=>e.document_version===version && Number(e.granted)===1 && Date.parse(e.confirmed_at)>0));
+  assert.equal((await f.store.updateMarketing(id,{granted:false})).marketing_consent,false);
+  assert.equal((await f.store.authenticate(signed.token)).marketing_consent,false);
+  await rejected(f.store.updateMarketing(id,{granted:true,consent_version:'old'}),409);
+  assert.equal((await f.store.updateMarketing(id,{granted:true,consent_version:version})).marketing_consent,true);
+  await f.store.updateAccount(id,{username:signed.account.username,email:signed.account.email,phone:'+12025550102'});
+  assert.equal((await f.store.authenticate(signed.token)).marketing_consent,false);
+  const marketing = (await f.query("SELECT granted FROM player_consent_events WHERE account_id=$1 AND purpose='marketing' ORDER BY revision",[id])).rows;
+  assert.deepEqual(marketing.map(e=>Number(e.granted)),[1,0,1,0]);
+  await f.query('DELETE FROM player_consent_events WHERE account_id=$1',[f.account.account.id]);
+  assert.equal((await f.store.authenticate(f.account.token)).personal_consent,false);
+  await rejected(f.store.updateAccount(f.account.account.id,{username:f.account.account.username,email:f.account.account.email,city:'Казань'}),400);
+  const updated=await f.store.updateAccount(f.account.account.id,{username:f.account.account.username,email:f.account.account.email,city:'Казань',accept_personal:'on',consent_version:version});
+  assert.equal(updated.account.personal_consent,true);
+  assert.equal(updated.account.city,'Казань');
 });

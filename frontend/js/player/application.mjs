@@ -1,8 +1,8 @@
 import { waitingCabinet, completedCabinet } from './waiting-result.mjs?v=20261219-result2';
 import { showCaseFeedback } from './case-feedback.mjs?v=cabinet20261219';
-import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219-profile2';
-import { bundles, caseDetails, purchaseInterest, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-profile2';
-import { profile, renderHistory, historyPage, accountPage, accountStatistics, accountOrders, cabinetFrame } from './profile.mjs?v=cabinet20261219-profile2';
+import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219-legal1';
+import { bundles, caseDetails, purchaseInterest, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-legal1';
+import { profile, renderHistory, historyPage, accountPage, accountStatistics, accountOrders, cabinetFrame } from './profile.mjs?v=cabinet20261219-legal1';
 import { markResultRead, resultNotice, resultPath } from './cabinet.mjs';
 import {
   creationDialog,
@@ -612,7 +612,11 @@ export function startPlayer(window) {
     switch (kind) {
       case 'register':
       case 'login': {
-        if (kind === 'register') values.accept_terms = form.elements.accept_terms.checked;
+        if (kind === 'register') {
+          values.accept_terms = form.elements.accept_terms.checked;
+          values.accept_personal = form.elements.accept_personal.checked;
+          values.accept_marketing = form.elements.accept_marketing.checked;
+        }
         if (window.demoAttribution?.visit) values.visit = window.demoAttribution.visit;
         const response = await api('/' + kind, values);
         account = response.account;
@@ -634,6 +638,14 @@ export function startPlayer(window) {
         const login = new URL(links.login, location.origin);
         login.searchParams.set('reset', 'success');
         location.href = login.pathname + login.search;
+        break;
+      }
+      case 'account-marketing': {
+        const response = await api('/account/marketing', {granted: form.elements.accept_marketing.checked, consent_version: values.consent_version}, 'PATCH');
+        account = response.account;
+        snapshots.clear();
+        await reload();
+        toast('Настройки рекламных сообщений сохранены');
         break;
       }
       case 'account':
@@ -706,7 +718,7 @@ export function startPlayer(window) {
     } catch (error) {
       const login =
         error.status === 401 &&
-        ['new-game', 'checkout', 'account', 'account-details', 'account-security', 'finish'].includes(
+        ['new-game', 'checkout', 'account', 'account-details', 'account-security', 'account-marketing', 'finish'].includes(
           form.dataset.form,
         )
           ? `<a href="${escape(links.login)}">Войти снова</a>`

@@ -2,7 +2,7 @@ import { button, date, escape, money, statuses, time } from './ui.mjs';
 import { library, libraryFeature } from './library.mjs?v=cabinet20261219-full-posters1';
 import { resultState, resultNotice, statistics, orders } from './cabinet.mjs';
 import { gameActions } from './rooms.mjs?v=cabinet20261219';
-import { accountForm, accountPasswordForm } from './auth.mjs?v=cabinet20261219-profile2';
+import { accountForm, accountPasswordForm, accountMarketingForm } from './auth.mjs?v=cabinet20261219-legal1';
 import { canReview } from './feedback.mjs?v=cabinet20261219';
 
 function historyEntry(game, products) {
@@ -77,7 +77,7 @@ export function accountPage(data) {
     <div class="profile-settings-layout"><div class="profile-form-card">${accountForm(data.account)}</div>
       <aside class="profile-sidebar" aria-label="Настройки аккаунта">
         <details class="profile-side-card"><summary><span>Пароль и безопасность</span></summary><div class="profile-side-content">${accountPasswordForm(data.account)}</div></details>
-        <details class="profile-side-card"><summary><span>Результаты расследований</span></summary><div class="profile-side-content" id="account-statistics">${accountStatistics(data)}</div></details>
+        <details class="profile-side-card"><summary><span>Новости и предложения</span></summary><div class="profile-side-content">${accountMarketingForm(data.account)}</div></details><details class="profile-side-card"><summary><span>Результаты расследований</span></summary><div class="profile-side-content" id="account-statistics">${accountStatistics(data)}</div></details>
         <details class="profile-side-card"><summary><span>История покупок</span></summary><div class="profile-side-content" id="account-orders">${accountOrders(data)}</div></details>
         <div class="profile-signout">${button('Выйти из аккаунта','logout','',true)}</div>
       </aside>

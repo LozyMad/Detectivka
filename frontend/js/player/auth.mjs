@@ -1,5 +1,6 @@
 import { button, escape, field, formError, password } from './ui.mjs';
 
+export const consentVersion = 'player-legal-2026-12-19-v1';
 export const demoId = 'window-case';
 export const demoProfilePath = '/profile?demo=window-case';
 
@@ -41,9 +42,13 @@ function formContent(kind, demo, links, localMode) {
           ) +
           password('Пароль', 'password') +
           password('Повторите пароль', 'confirm_password') +
-          `<label class="check"><input type="checkbox" name="accept_terms" required>
-            <span>Принимаю <a href="/player-terms.html" target="_blank" rel="noopener">условия использования</a>
-            и <a href="/player-privacy.html" target="_blank" rel="noopener">политику конфиденциальности</a>.</span>
+          `<input type="hidden" name="consent_version" value="${consentVersion}">
+          <label class="check"><input type="checkbox" name="accept_terms" required>
+            <span>Принимаю <a href="/player-terms.html" target="_blank" rel="noopener">пользовательское соглашение</a>.</span>
+          </label><label class="check"><input type="checkbox" name="accept_personal" required>
+            <span>Даю <a href="/player-consent.html" target="_blank" rel="noopener">согласие на обработку персональных данных</a>. <a href="/player-privacy.html" target="_blank" rel="noopener">Политика конфиденциальности</a>.</span>
+          </label><label class="check"><input type="checkbox" name="accept_marketing">
+            <span>Согласен получать <a href="/player-marketing-consent.html" target="_blank" rel="noopener">новости, персональные предложения и рекламные сообщения Детектума</a>.</span>
           </label>`,
         submit: 'Зарегистрироваться',
         links: `<a href="${escape(links.login)}">Уже есть аккаунт? Войти</a>`,
@@ -132,7 +137,8 @@ export function accountForm(account) {
         ${field('Telegram', 'telegram', 'text', account.telegram || '', 'maxlength="100" autocapitalize="none" spellcheck="false" placeholder="@username"')}
         ${field('ВКонтакте', 'vk', 'text', account.vk || '', 'maxlength="150" autocapitalize="none" spellcheck="false" placeholder="vk.com/username"')}
       </div>
-      <p class="profile-section-note">Укажите имя пользователя или ссылку на ваш профиль.</p>
+            <p class="profile-section-note">Укажите имя пользователя или ссылку на ваш профиль.</p>
+      ${account.personal_consent === false ? `<input type="hidden" name="consent_version" value="${consentVersion}"><label class="check"><input type="checkbox" name="accept_personal"><span>Даю <a href="/player-consent.html" target="_blank" rel="noopener">согласие на обработку дополнительных данных профиля</a>.</span></label>` : ''}
       </section><div class="profile-form-footer">${formError}
         <p class="profile-edit-status" data-profile-status role="status" aria-live="polite"></p>
         <button type="submit" class="button">Сохранить изменения</button>
@@ -149,5 +155,14 @@ export function accountPasswordForm(account) {
     ${password('Новый пароль', 'new_password', 'new-password')}
     ${password('Повторите новый пароль', 'confirm_password', 'new-password')}
     ${formError}<button type="submit" class="button secondary">Сменить пароль</button>
+  </form>`;
+}
+
+export function accountMarketingForm(account) {
+  return `<form data-form="account-marketing" method="post">
+    <input type="hidden" name="consent_version" value="${consentVersion}">
+    <label class="check"><input type="checkbox" name="accept_marketing" ${account.marketing_consent ? 'checked' : ''}><span>Согласен получать <a href="/player-marketing-consent.html" target="_blank" rel="noopener">новости, персональные предложения и рекламные сообщения Детектума</a>.</span></label>
+    <p class="profile-section-note">Вы можете отключить рекламные сообщения в любой момент. После изменения контактов подтвердите согласие заново.</p>
+    ${formError}<button type="submit" class="button secondary">Сохранить</button>
   </form>`;
 }

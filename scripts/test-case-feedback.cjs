@@ -31,7 +31,7 @@ test('finished-case feedback: real cabinet, private API, admin authorization and
   const anonymous = await browser.newContext({ baseURL: url });
   const register = (ctx, email) => ctx.request.post('/api/player/register', { data: {
     username: 'Тестовый детектив', email, password: 'feedback-local-test',
-    confirm_password: 'feedback-local-test', phone: '+12025550101', accept_terms: true,
+    confirm_password: 'feedback-local-test', phone: '+12025550101', accept_terms: true, accept_personal: true, consent_version: "player-legal-2026-12-19-v1",
   } });
   assert.equal((await register(user, 'first@example.test')).status(), 201);
   assert.equal((await register(other, 'second@example.test')).status(), 201);

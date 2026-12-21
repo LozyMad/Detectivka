@@ -195,7 +195,7 @@ export function caseDetails(p, games, account) {
   return `<div class="case-details-layout">${cover(p, 'dialog-poster')}<div><p class="case-meta">${duration(p.duration_seconds)} · Сложность ${p.difficulty} из 5 · Для команды</p><p>${escape(p.description)}</p>${offer}</div></div>`;
 }
 export function purchaseInterest(p) {
-  return `<h3>${escape(p.title)}</h3><p class="price">${money(p.price)} <small>за команду</small></p><p>Онлайн-оплата пока недоступна. Хотите написать нам в Telegram, чтобы купить дело?</p><p class="muted">Укажите название дела «${escape(p.title)}» — мы поможем с покупкой и доступом к игре.</p><div class="actions"><a class="button" href="https://t.me/detektum" target="_blank" rel="noopener noreferrer">Написать в Telegram</a>${button('Вернуться к описанию', 'case', p.id, true)}</div>`;
+  return `<h3>${escape(p.title)}</h3><p class="price">${money(p.price)} <small>за команду</small></p><p>Онлайн-оплата пока недоступна. Хотите написать нам в Telegram, чтобы купить дело?</p><p><a href="/player-purchase-terms.html" target="_blank" rel="noopener">Условия платного доступа</a></p><p class="muted">Укажите название дела «${escape(p.title)}» — мы поможем с покупкой и доступом к игре.</p><div class="actions"><a class="button" href="https://t.me/detektum" target="_blank" rel="noopener noreferrer">Написать в Telegram</a>${button('Вернуться к описанию', 'case', p.id, true)}</div>`;
 }
 export function checkout(item, isBundle, localMode) {
   if (!localMode) return '<p class="notice">Онлайн-оплата пока недоступна.</p>';

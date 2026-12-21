@@ -101,7 +101,7 @@ test('successful registration and login both land in the demo library without cr
  for(const kind of ['register','login']){
   const b=await playerPage(kind==='register'?'/register':'/account-login');await flush();
   const submit={disabled:false},message={innerHTML:''};
-  const form={dataset:{form:kind},values:{username:'Детектив',email:'qa@example.test',password:'qa-password',confirm_password:'qa-password',...(kind==='register'?{phone:'+12025550101'}:{})},elements:{accept_terms:{checked:true}},querySelector:selector=>selector==='[type=submit]'?submit:message};
+  const form={dataset:{form:kind},values:{username:'Детектив',email:'qa@example.test',password:'qa-password',confirm_password:'qa-password',...(kind==='register'?{phone:'+12025550101',consent_version:'player-legal-2026-12-19-v1'}:{})},elements:{accept_terms:{checked:true},accept_personal:{checked:true},accept_marketing:{checked:false}},querySelector:selector=>selector==='[type=submit]'?submit:message};
   b.document.emit('submit',{target:form,preventDefault(){}});await flush();
   assert.equal(b.window.location.href,'/profile?demo=window-case');
   assert.equal(b.calls.filter(c=>c.url.includes('/games')).length,0);

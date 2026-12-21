@@ -1,0 +1,34 @@
+:root { color-scheme: dark; --paper:#f2eee5; --muted:#b9ada1; --line:#403429; --accent:#edb28c; }
+* { box-sizing:border-box; }
+body { margin:0; background:#0e0b09; color:var(--paper); font:16px/1.7 Arial,sans-serif; }
+a { color:var(--accent); text-underline-offset:3px; overflow-wrap:anywhere; }
+.legal-header { border-bottom:1px solid var(--line); }
+.legal-header-inner { max-width:1100px; margin:auto; display:flex; align-items:center; justify-content:space-between; gap:20px; padding:20px 24px; }
+.legal-brand { color:var(--paper); font-size:23px; font-weight:900; letter-spacing:-1px; text-decoration:none; }
+.legal-return { font-size:13px; }
+.legal-doc { max-width:850px; margin:48px auto 72px; padding:0 24px; }
+.legal-doc nav { display:flex; flex-wrap:wrap; gap:8px 18px; font-size:13px; margin-bottom:28px; }
+.legal-doc nav [aria-current="page"] { color:var(--paper); text-decoration:none; }
+.legal-doc h1 { font-size:clamp(28px,4vw,40px); line-height:1.2; letter-spacing:-.025em; margin:0 0 16px; }
+.legal-meta { font-size:13px; color:var(--muted); margin:0 0 24px; }
+.legal-toc { padding:18px 22px; background:#211a15; border-radius:12px; margin:28px 0 34px; }
+.legal-toc strong { display:block; font-size:15px; margin-bottom:8px; }
+.legal-toc ol { margin:0; padding-left:22px; }
+.legal-toc li { margin:3px 0; font-size:14px; }
+.legal-doc section { margin:28px 0; scroll-margin-top:24px; }
+.legal-doc h2 { font-size:22px; line-height:1.35; letter-spacing:-.015em; margin:0 0 12px; }
+.legal-doc h3 { font-size:17px; line-height:1.5; margin:20px 0 7px; }
+.legal-doc p { margin:0 0 13px; }
+.legal-doc ul { margin:10px 0 16px; padding-left:23px; }
+.legal-doc li { margin:5px 0; }
+.legal-doc .legal-foot { padding-top:24px; margin-top:42px; border-top:1px solid var(--line); font-size:14px; color:var(--muted); }
+@media (max-width:640px) {
+  .legal-header-inner { padding:15px 16px; }
+  .legal-doc { margin:26px auto 42px; padding:0 18px; font-size:15px; }
+  .legal-doc h2 { font-size:19px; }
+  .legal-toc { padding:16px; }
+}
+
+.metrics-choice { display:flex; gap:10px; align-items:center; margin:16px 0; }
+.metrics-choice[hidden] { display:none; }
+.metrics-choice input { accent-color:#ff601b; width:18px; height:18px; }

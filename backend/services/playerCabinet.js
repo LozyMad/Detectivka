@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { newRoomQuestionDelay } = require('./questionAccess');
+const { createPlayerConsents, VERSION: CONSENT_VERSION } = require('./playerConsents');
 const SESSION_MS = 7 * 86400000;
 const uuid = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -26,10 +27,12 @@ const publicAccount = account => ({ id: account.id, username: account.username, 
 
 function createPlayerCabinet({ query, transaction, localMode = false, postgres = false, roomSync, remainingSeconds, findTeams, aiGrader }) {
   const personal = require('./playerPersonal').createPlayerPersonal({ query });
+  const consents = createPlayerConsents({ query });
   const feedbackService = require('./caseFeedback').createCaseFeedback({ query });
   const accountView = async (account, q = query) => {
     const phone = (await q('SELECT phone FROM player_account_phones WHERE account_id=$1', [account.id])).rows[0]?.phone || '';
-    return { ...publicAccount(account), phone, ...await personal.read(account.id, q) };
+    const view = { ...publicAccount(account), phone, ...await personal.read(account.id, q) };
+    return { ...view, ...await consents.view(q, view) };
   };
   const shared = require('./sharedRooms').createSharedRooms({query,transaction,postgres,roomSync,remainingSeconds});
   const scoring=require('./playerScoring').createPlayerScoring({query,transaction,roomSync,aiGrader,postgres});
@@ -55,6 +58,7 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
     ];
     for (const sql of statements) await query(sql);
     await personal.init();
+    await consents.init();
     await shared.init();
     await admin.init();
     await scoring.init();
@@ -64,7 +68,9 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
   async function register(body) {
     const username = validName(body.username); const email = validEmail(body.email); validPassword(body.password);
     if (body.password !== body.confirm_password) fail(400, 'Пароли не совпадают');
-    if (body.accept_terms !== true) fail(400, 'Примите условия использования');
+    if (body.accept_terms !== true) fail(400, 'Примите пользовательское соглашение');
+    if (body.accept_personal !== true) fail(400, 'Подтвердите согласие на обработку персональных данных');
+    if (body.consent_version !== CONSENT_VERSION) fail(409, 'Обновите страницу для ознакомления с актуальными документами');
     const phone = validPhone(body.phone);
     const passwordHash = await bcrypt.hash(body.password, 12);
     return transaction(async q => {
@@ -72,6 +78,10 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
       const account = {id: uuid(), email, username, created_at: now()};
       await q('INSERT INTO player_accounts (id,email,username,password_hash,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$5)', [account.id,email,username,passwordHash,account.created_at]);
       await q('INSERT INTO player_account_phones (account_id,phone) VALUES ($1,$2)', [account.id,phone]);
+      const view = await accountView(account, q);
+      await consents.record(q, view, 'terms', true);
+      await consents.record(q, view, 'personal', true);
+      if (body.accept_marketing === true) await consents.record(q, view, 'marketing', true);
       return { account: await accountView(account, q), token: await insertSession(q, account.id) };
     });
   }
@@ -107,7 +117,13 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
       const duplicate = await one(q,'SELECT id FROM player_accounts WHERE email=$1 AND id<>$2',[email,accountId]);
       if (duplicate) fail(409,'Этот email уже используется');
       await q('UPDATE player_accounts SET username=$1,email=$2,password_hash=$3 WHERE id=$4',[username,email,changePassword ? await bcrypt.hash(body.new_password,12) : account.password_hash,accountId]);
+      const oldView = await accountView(account, q);
+      if (body.accept_personal === 'on' || body.accept_personal === true) {
+        if (body.consent_version !== CONSENT_VERSION) fail(409, 'Обновите страницу для ознакомления с актуальными документами');
+        await consents.record(q, oldView, 'personal', true);
+      }
       const details = await personal.save(q, accountId, body);
+      if (!oldView.personal_consent && body.accept_personal !== 'on' && body.accept_personal !== true && ['city','telegram','vk'].some(key => details[key] && details[key] !== oldView[key])) fail(400, 'Подтвердите согласие на обработку дополнительных данных профиля');
       if (Object.hasOwn(body, 'phone')) {
         const phone = body.phone === '' ? '' : validPhone(body.phone);
         await q('INSERT INTO player_account_phones (account_id,phone) VALUES ($1,$2) ON CONFLICT(account_id) DO UPDATE SET phone=excluded.phone', [accountId,phone]);
@@ -116,7 +132,21 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
         await q('DELETE FROM player_login_sessions WHERE account_id=$1',[accountId]);
         await q('DELETE FROM player_password_resets WHERE account_id=$1',[accountId]);
       }
+      const changedView = await accountView({...account,username,email}, q);
+      await consents.revokeIfContactsChanged(q, changedView);
       return {account: await accountView({...account,username,email}, q),token:await insertSession(q,accountId)};
+    });
+  }
+  async function updateMarketing(accountId, body) {
+    if (typeof body.granted !== 'boolean') fail(400, 'Укажите согласие на рекламу');
+    if (body.granted && body.consent_version !== CONSENT_VERSION) fail(409, 'Обновите страницу для ознакомления с актуальными документами');
+    return transaction(async q => {
+      await q('UPDATE player_accounts SET updated_at=$1 WHERE id=$2', [now(),accountId]);
+      const account = await one(q,'SELECT * FROM player_accounts WHERE id=$1',[accountId]);
+      if (!account) fail(401,'Аккаунт не найден');
+      const view = await accountView(account, q);
+      await consents.record(q, view, 'marketing', body.granted);
+      return accountView(account, q);
     });
   }
   async function requestReset(body) {
@@ -345,6 +375,6 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
   scoring.setFinalizer(finalizeRoom);
   shared.setScoring(scoring);
   shared.setFinalizer(finalizeRoom);
-  return {archive,houses,scoring,admin,shared,finalizeRoom,init,register,login,authenticate,logout,updateAccount,requestReset,resetPassword,catalog,catalogGames,bundles,purchase,start,join,enter,control,history,profile,result};
+  return {archive,houses,scoring,admin,shared,finalizeRoom,init,register,login,authenticate,logout,updateAccount,updateMarketing,requestReset,resetPassword,catalog,catalogGames,bundles,purchase,start,join,enter,control,history,profile,result};
 }
 module.exports={createPlayerCabinet,SESSION_MS};

@@ -239,6 +239,7 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     assert.equal(await phone.getAttribute('autocomplete'), 'tel');
     assert.notEqual(await phone.getAttribute('required'), null);
     await page.check('[name=accept_terms]');
+    await page.check('[name=accept_personal]');
     await page.click('[data-form=register] [type=submit]');
     assert.equal(await phone.evaluate(el => el.validity.valueMissing), true);
     await phone.fill('+12025550101');

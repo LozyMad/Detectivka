@@ -49,7 +49,7 @@ test('cabinet in a real browser with an isolated database', { timeout: 240000 },
         password: 'trial-password',
         confirm_password: 'trial-password',
         phone: '+12025550101',
-        accept_terms: true,
+        accept_terms: true, accept_personal: true, consent_version: "player-legal-2026-12-19-v1",
       },
     });
     assert.equal(r.status(), 201);

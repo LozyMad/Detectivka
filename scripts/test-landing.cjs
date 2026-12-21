@@ -19,7 +19,7 @@ function references(file) {
         continue;
       }
       for (const [, value] of tag.matchAll(/\b(?:src|href|data-src|poster)="([^"]+)"/g)) {
-        if (/^<a /.test(tag) && !/\.[a-z0-9]+(?:\?|$)/i.test(value)) continue;
+        if (/^<a /.test(tag) && (new URL(value, origin).origin !== origin || !/\.[a-z0-9]+(?:\?|$)/i.test(value))) continue;
         if (tag.includes('rel="canonical"')) continue;
         links.push(value);
       }

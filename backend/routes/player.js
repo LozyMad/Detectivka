@@ -102,6 +102,7 @@ router.use(auth);
 router.get('/session',wrap(async(req,res)=>res.json({account:req.player,local_mode:localMode})));
 router.get('/profile',wrap(async(req,res)=>res.json({account:req.player,...await guests.profile(req.player.id,{includeDetails:req.get('X-Detectum-View')!=='overview'})})));
 router.patch('/account',throttle,wrap(async(req,res)=>authResult(res,await cabinet.updateAccount(req.player.id,req.body||{}))));
+router.patch('/account/marketing',throttle,wrap(async(req,res)=>res.json({account:await cabinet.updateMarketing(req.player.id,req.body||{})})));
 router.post('/orders',localOnly,wrap(async(req,res)=>res.status(201).json({order:await cabinet.purchase(req.player.id,req.body||{})})));
 router.post('/games',wrap(async(req,res)=>{const run=await cabinet.start(req.player.id,req.body||{});res.status(201).json(await cabinet.enter(req.player.id,run.id));}));
 router.post('/games/join',throttle,wrap(async(req,res)=>{const run=await cabinet.join(req.player.id,req.body||{});res.json(await cabinet.enter(req.player.id,run.id));}));
