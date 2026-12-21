@@ -123,3 +123,13 @@ test('the public guide works without a player session and offers a voluntary vid
     assert.match(imageTag, /\bwidth="1440"\s+height="810"/);
   }
 });
+
+test('cabinet link selects login or cabinet before rendering an intermediate page', async () => {
+  const { cabinetEntryDestination } = require('../backend/services/cabinetEntry');
+  const failure = status => { throw Object.assign(new Error('fixture'), { status }); };
+  assert.equal(await cabinetEntryDestination('', () => assert.fail('guest requires no lookup')), '/account-login?next=%2Fprofile');
+  assert.equal(await cabinetEntryDestination('expired', () => failure(401)), '/account-login?next=%2Fprofile');
+  assert.equal(await cabinetEntryDestination('signed-in', () => ({ id: 1 })), '/profile');
+  assert.equal(await cabinetEntryDestination('temporarily-unavailable', () => failure(503)), '/profile');
+  for (const html of [home, guide]) assert.match(html, /href="\/api\/player\/open-cabinet"/);
+});

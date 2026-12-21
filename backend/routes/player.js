@@ -3,6 +3,7 @@ const {cabinet,localMode,SESSION_MS,demoFunnel,guests} = require('../services/pl
 const {authenticateToken,adminRequired} = require('../middleware/auth');
 const router = express.Router();
 const caseFeedback = require('../services/caseFeedbackRuntime');
+const { cabinetEntryDestination } = require('../services/cabinetEntry');
 const COOKIE = 'detectum_account';
 const attempts = new Map();
 const wrap = handler => (req,res,next) => Promise.resolve().then(()=>handler(req,res)).catch(next);
@@ -97,6 +98,10 @@ router.post('/room-presence', authenticateToken, wrap(async (req, res) => {
   )).rows[0];
   presence.record(identity.room_id, browser, member?.account_id);
   res.sendStatus(204);
+}));
+// Navigate where the path-scoped account cookie is available, before painting any page.
+router.get('/open-cabinet',wrap(async(req,res)=>{
+  res.redirect(302, await cabinetEntryDestination(token(req), value => cabinet.authenticate(value)));
 }));
 router.use(auth);
 router.get('/session',wrap(async(req,res)=>res.json({account:req.player,local_mode:localMode})));

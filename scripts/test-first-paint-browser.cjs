@@ -17,6 +17,11 @@ const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'application/ja
 test('only the current layout is visible after a cold start or a refresh', { timeout: 90000 }, async t => {
   const server = http.createServer(async (req, res) => {
     const { pathname } = new URL(req.url, 'http://localhost');
+    if (pathname === '/api/player/open-cabinet') {
+      const { cabinetEntryDestination } = require('../backend/services/cabinetEntry');
+      const location = await cabinetEntryDestination('', () => assert.fail('guest requires no lookup'));
+      return res.writeHead(302, { location }).end();
+    }
     const file = path.resolve(root, routes[pathname] || '.' + pathname);
     if (!file.startsWith(root + path.sep)) return res.writeHead(404).end();
     try {
@@ -45,6 +50,7 @@ test('only the current layout is visible after a cold start or a refresh', { tim
     await context.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin !== new URL(baseURL).origin) return route.abort();
+      if (url.pathname === '/api/player/open-cabinet') return route.continue();
       if (url.pathname === '/api/player/session') return route.fulfill({ json: { account: null } });
       if (['/api/player/profile','/api/player/catalog'].includes(url.pathname)) {
         const account = { id: 1, username: 'Detective', email: 'fixture@example.com' };
@@ -112,6 +118,17 @@ test('only the current layout is visible after a cold start or a refresh', { tim
     await publicPage.locator(content).first().waitFor({ state: 'visible' });
     assert.equal(await publicPage.locator('.app-startup').count(), 0, url + ' should not require application boot');
   }
+  await publicPage.goto('/');
+  const navPaths = [];
+  const recordNav = request => { if (request.isNavigationRequest()) navPaths.push(new URL(request.url()).pathname); };
+  publicPage.on('request', recordNav);
+  const cabinetButton = publicPage.locator('.account-link');
+  if (!await cabinetButton.isVisible()) await publicPage.locator('#site-menu-toggle, .menu-toggle, button[aria-controls]').first().click();
+  await cabinetButton.click();
+  await publicPage.waitForURL(/\/account-login\?next=/);
+  await publicPage.locator('form[data-form="login"] input[type="password"]').waitFor({ state: 'visible' });
+  assert.deepEqual(navPaths, ['/api/player/open-cabinet', '/account-login']);
+  publicPage.off('request', recordNav);
   await publicPage.goto('/');
   await publicPage.locator('[data-demo="hero"]').click();
   await publicPage.waitForURL('**/register?demo=window-case');
