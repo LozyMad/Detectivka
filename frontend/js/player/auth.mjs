@@ -91,46 +91,17 @@ function formContent(kind, demo, links, localMode) {
 
 export function authPage(kind, demo, links, localMode) {
   const form = formContent(kind, demo, links, localMode);
-  if (kind === 'register') {
-    return `<div class="registration-layout">
-      <div class="registration-promo" aria-hidden="true">
-        <p class="registration-promo-kicker">Детективная игра онлайн</p>
-        <h2>Город хранит <span>тайны.</span><br>Раскройте их.</h2>
-        <figure class="registration-art"><img src="/assets/home/evidence-560.webp" srcset="/assets/home/evidence-560.webp 560w, /assets/home/evidence-850.webp 850w" sizes="(max-width: 760px) 1px, 42vw" alt="" width="1122" height="1402"></figure>
-        <p class="registration-promo-caption">Расследуйте преступления вместе с друзьями.</p>
-      </div>
-      <div class="registration-form auth-form">
-        <h1>${form.title}</h1>
-        <p class="registration-intro">${form.note}</p>
-        <form data-form="register" method="post">
-          ${formError}${form.fields}<button class="button registration-submit" type="submit">${form.submit}</button>
-        </form>
-        <div class="auth-links">${form.links}</div>
-      </div>
-    </div>`;
-  }
-  return `<div class="auth-layout">
-    <aside class="auth-art">
-
-      <h2>Ваши дела.<br>Ваши версии.</h2>
-      <p>Выбирайте расследование, собирайте команду и возвращайтесь к игре в любой момент.</p>
-    </aside>
-    <div class="auth-form">
-      <span class="eyebrow">${kind === 'register' ? 'Начало расследования' : 'Детектум'}</span>
+  return `<div class="registration-layout">
+    <div class="registration-form auth-form">
       <h1>${form.title}</h1>
-      <p class="muted">${form.note}</p>
-      ${
-        form.unavailable
-          ? ''
-          : `<form data-form="${kind}" method="post">
-        ${formError}${form.fields}<button class="button" type="submit">${form.submit}</button>
-      </form>`
-      }
+      ${kind !== 'register' || demo ? `<p class="registration-intro">${form.note}</p>` : ''}
+      ${form.unavailable ? '' : `<form data-form="${kind}" method="post">
+        ${formError}${form.fields}<button class="button registration-submit" type="submit">${form.submit}</button>
+      </form>`}
       <div class="auth-links">${form.links}</div>
     </div>
   </div>`;
 }
-
 export function accountForm(account) {
   return `<form data-form="account" class="profile-edit-form" method="post">
       <section class="profile-form-section">
