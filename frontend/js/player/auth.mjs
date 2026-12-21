@@ -58,7 +58,7 @@ function formContent(kind, demo, links, localMode) {
         title: 'С возвращением',
         note: demo
           ? 'Войдите, чтобы открыть бесплатное дело «Свидетель».'
-          : 'Войдите в свой кабинет, чтобы продолжить расследование.',
+          : '',
         fields:
           field('Email', 'email', 'email', '', 'required autocomplete="email"') +
           password('Пароль', 'password', 'current-password'),
@@ -94,7 +94,7 @@ export function authPage(kind, demo, links, localMode) {
   return `<div class="registration-layout">
     <div class="registration-form auth-form">
       <h1>${form.title}</h1>
-      ${kind !== 'register' || demo ? `<p class="registration-intro">${form.note}</p>` : ''}
+      ${form.note && (kind !== 'register' || demo) ? `<p class="registration-intro">${form.note}</p>` : ''}
       ${form.unavailable ? '' : `<form data-form="${kind}" method="post">
         ${formError}${form.fields}<button class="button registration-submit" type="submit">${form.submit}</button>
       </form>`}
