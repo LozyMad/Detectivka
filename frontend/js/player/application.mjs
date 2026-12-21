@@ -859,6 +859,7 @@ export function startPlayer(window) {
       // Keep the neutral shell while navigating to the login or another route.
       if (!content.firstElementChild?.classList.contains('loading')) {
         document.body.classList.remove('player-booting');
+        document.documentElement?.classList.remove('app-first-paint');
       }
     }
   }

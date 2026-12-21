@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" class="app-first-paint">
 <head>
 <link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48 64x64">
 <link rel="icon" type="image/png" href="/favicon.png?v=2" sizes="192x192">
@@ -503,8 +503,29 @@
     </style>
     <link href="css/admin-enquiries.css?v=2" rel="stylesheet">
     <link href="css/admin-workspace.css?v=workspace2" rel="stylesheet">
+    <style id="app-first-paint-style">
+      html.app-first-paint { background: #0e0b09; color: #f2eee5; color-scheme: dark; }
+      .app-first-paint body > :not(.app-startup), .app-first-paint body > :not(.app-startup) * { visibility: hidden !important; }
+      .app-startup { display: none; }
+      .app-first-paint .app-startup { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-content: center; padding: 24px; overflow: auto; background: #0e0b09; color: #f2eee5; text-align: center; font: 16px/1.5 system-ui, sans-serif; }
+      .app-startup strong { display: block; color: #edb28c; font-size: 15px; letter-spacing: .13em; }
+      .app-startup p { margin: 12px 0; }
+      .app-startup button { min-height: 44px; padding: 8px 18px; border: 1px solid #edb28c; border-radius: 8px; background: transparent; color: #f2eee5; font: inherit; }
+    </style>
 </head>
-<body class="admin-interface admin-workspace"><a class="ws-skip" href="#adminWorkspaceHeader">К содержимому</a>
+<body class="admin-interface admin-workspace">
+    <div class="app-startup">
+      <strong>ДЕТЕКТУМ</strong>
+      <p role="status">Открываем панель организатора…</p>
+      <div id="app-startup-recovery" hidden><p>Загрузка занимает больше времени, чем обычно.</p><button type="button" onclick="location.reload()">Обновить страницу</button></div>
+      <noscript><p>Включите JavaScript и обновите страницу.</p></noscript>
+    </div>
+    <script>
+      setTimeout(() => {
+        if (document.documentElement.classList.contains('app-first-paint')) document.getElementById('app-startup-recovery').hidden = false;
+      }, 12000);
+    </script>
+<a class="ws-skip" href="#adminWorkspaceHeader">К содержимому</a>
     <!-- Navigation -->
     <nav class="navbar navbar-dark bg-dark">
         <div class="container-fluid">
@@ -541,8 +562,8 @@
         <a class="nav-link" href="#results" data-ws-nav="results"><i class="fas fa-clipboard-check" aria-hidden="true"></i>Результаты</a>
         <a class="nav-link" href="#players" data-ws-nav="players"><i class="fas fa-user-secret" aria-hidden="true"></i>Игроки</a>
         <a class="nav-link" href="#cases" data-ws-nav="cases"><i class="fas fa-folder-open" aria-hidden="true"></i>Дела</a>
-        <a class="nav-link" href="#enquiries" data-ws-nav="enquiries" data-ws-super><i class="fas fa-inbox" aria-hidden="true"></i>Заявки<span id="enquiriesBadge" class="enquiries-nav-badge" hidden>0</span></a>
-        <a class="nav-link" href="#access" data-ws-nav="access" data-ws-super><i class="fas fa-key" aria-hidden="true"></i>Доступы</a>
+        <a class="nav-link" href="#enquiries" data-ws-nav="enquiries" data-ws-super hidden><i class="fas fa-inbox" aria-hidden="true"></i>Заявки<span id="enquiriesBadge" class="enquiries-nav-badge" hidden>0</span></a>
+        <a class="nav-link" href="#access" data-ws-nav="access" data-ws-super hidden><i class="fas fa-key" aria-hidden="true"></i>Доступы</a>
     </div>
 </nav>
 <a class="ws-site-link" href="/" target="_blank" rel="noopener"><i class="fas fa-external-link-alt" aria-hidden="true"></i> Открыть сайт</a>
@@ -557,7 +578,7 @@
     <button type="button" data-ws-go="rooms"><span>Текущие комнаты</span><strong id="wsRunning">—</strong></button>
     <button type="button" data-ws-go="houses"><span>Текущие дома</span><strong id="wsHouses">—</strong></button>
     <button type="button" data-ws-go="reviews"><span>Результаты на проверке</span><strong id="wsReviewCount">—</strong></button>
-    <button type="button" data-ws-go="enquiries" data-ws-super><span>Новые заявки</span><strong id="wsEnquiryCount">—</strong></button>
+    <button type="button" data-ws-go="enquiries" data-ws-super hidden><span>Новые заявки</span><strong id="wsEnquiryCount">—</strong></button>
  </div>
  <div class="ws-section-line"><h2>Игры в работе</h2><a class="btn btn-outline-secondary btn-sm" href="#games" data-ws-link>Все игры <i class="fas fa-arrow-right" aria-hidden="true"></i></a></div>
  <div id="wsCurrentRooms" class="ws-current-rooms"><p class="ws-empty">Загружаем комнаты и дома…</p></div>
@@ -1799,7 +1820,7 @@
     <script src="js/internet-cafe-admin.js?v=3"></script>
     <script src="js/persist-inputs.js"></script>
     <script src="js/admin-case-feedback.js?v=1"></script>
-    <script src="js/admin-workspace.js?v=case-feedback1"></script>
+    <script src="js/admin-workspace.js?v=first-paint1"></script>
     
     <script>
         // Функции для управления сайдбаром

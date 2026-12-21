@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" class="app-first-paint">
   <head>
     <link rel="icon" href="/assets/home/favicon.ico" sizes="16x16 32x32 48x48 64x64" />
     <link rel="icon" type="image/svg+xml" href="/assets/home/favicon.svg" />
@@ -7,16 +7,46 @@
     <meta name="color-scheme" content="only light" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#0c0908" />
+    <script>
+      if (/^\/(register|account-login|forgot-password|reset-password)$/.test(location.pathname)) {
+        document.documentElement.classList.add('app-auth-paint');
+        document.querySelector('meta[name=theme-color]').content = '#f2eee5';
+      }
+    </script>
     <title>Личный кабинет — Детектум</title>
     <link rel="preload" href="/css/site-fonts.css" as="style" />
-    <link rel="modulepreload" href="/js/player/application.mjs?v=cabinet20261219-centered5" />
+    <link rel="modulepreload" href="/js/player/application.mjs?v=cabinet20261221-first-paint" />
     <link rel="stylesheet" href="/css/player.css?v=telegram-support1" />
     <link rel="stylesheet" href="/css/player-scoring.css?v=house-result1" />
     <link rel="stylesheet" href="/css/cabinet.css?v=1" />
     <link rel="stylesheet" href="/css/case-feedback.css?v=2" />
     <link rel="stylesheet" href="/css/player-cabinet.css?v=20261219-centered3" />
+    <style id="app-first-paint-style">
+      html.app-first-paint { background: #0e0b09; color: #f2eee5; color-scheme: dark; }
+      .app-first-paint body > :not(.app-startup), .app-first-paint body > :not(.app-startup) * { visibility: hidden !important; }
+      .app-startup { display: none; }
+      .app-first-paint .app-startup { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-content: center; padding: 24px; overflow: auto; background: #0e0b09; color: #f2eee5; text-align: center; font: 16px/1.5 system-ui, sans-serif; }
+      .app-startup strong { display: block; color: #edb28c; font-size: 15px; letter-spacing: .13em; }
+      .app-startup p { margin: 12px 0; }
+      html.app-first-paint.app-auth-paint, .app-auth-paint.app-first-paint .app-startup { background: #f2eee5; color: #171716; color-scheme: light; }
+      .app-auth-paint .app-startup strong { color: #a63e14; }
+      .app-auth-paint .app-startup button { color: #171716; border-color: #a63e14; }
+      .app-startup button { min-height: 44px; padding: 8px 18px; border: 1px solid #edb28c; border-radius: 8px; background: transparent; color: #f2eee5; font: inherit; }
+    </style>
   </head>
   <body class="player-workspace player-booting">
+    <div class="app-startup">
+      <strong>ДЕТЕКТУМ</strong>
+      <p role="status">Открываем архив…</p>
+      <div id="app-startup-recovery" hidden><p>Загрузка занимает больше времени, чем обычно.</p><button type="button" onclick="location.reload()">Обновить страницу</button></div>
+      <noscript><p>Включите JavaScript и обновите страницу.</p></noscript>
+    </div>
+    <script>
+      setTimeout(() => {
+        if (document.documentElement.classList.contains('app-first-paint')) document.getElementById('app-startup-recovery').hidden = false;
+      }, 12000);
+    </script>
+
     <a class="skip" href="#content">К содержимому</a>
     <header class="player-header">
       <div class="shell header-inner">
@@ -56,6 +86,6 @@
     <script src="/js/player-window-answer.js?v=1"></script>
     <script src="/js/player-result-contacts.js?v=1"></script>
     <script src="/js/demo-attribution.js"></script>
-    <script type="module" src="/js/player.js?v=cabinet20261219-centered5"></script>
+    <script type="module" src="/js/player.js?v=cabinet20261221-first-paint"></script>
   </body>
 </html>

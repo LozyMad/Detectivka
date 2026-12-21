@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" class="app-first-paint">
 <head>
 <link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48 64x64">
 <link rel="icon" type="image/png" href="/favicon.png?v=2" sizes="192x192">
@@ -390,8 +390,29 @@
     <link href="css/game-workspace.css?v=mobile-space4" rel="stylesheet">
     <link rel="stylesheet" href="/css/player-game.css?v=mobile-timer1">
     <link rel="stylesheet" href="/css/game-tutorial.css?v=mobile-visible6">
+    <style id="app-first-paint-style">
+      html.app-first-paint { background: #0e0b09; color: #f2eee5; color-scheme: dark; }
+      .app-first-paint body > :not(.app-startup), .app-first-paint body > :not(.app-startup) * { visibility: hidden !important; }
+      .app-startup { display: none; }
+      .app-first-paint .app-startup { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-content: center; padding: 24px; overflow: auto; background: #0e0b09; color: #f2eee5; text-align: center; font: 16px/1.5 system-ui, sans-serif; }
+      .app-startup strong { display: block; color: #edb28c; font-size: 15px; letter-spacing: .13em; }
+      .app-startup p { margin: 12px 0; }
+      .app-startup button { min-height: 44px; padding: 8px 18px; border: 1px solid #edb28c; border-radius: 8px; background: transparent; color: #f2eee5; font: inherit; }
+    </style>
 </head>
 <body class="game-container">
+    <div class="app-startup">
+      <strong>ДЕТЕКТУМ</strong>
+      <p role="status">Открываем расследование…</p>
+      <div id="app-startup-recovery" hidden><p>Загрузка занимает больше времени, чем обычно.</p><button type="button" onclick="location.reload()">Обновить страницу</button></div>
+      <noscript><p>Включите JavaScript и обновите страницу.</p></noscript>
+    </div>
+    <script>
+      setTimeout(() => {
+        if (document.documentElement.classList.contains('app-first-paint')) document.getElementById('app-startup-recovery').hidden = false;
+      }, 12000);
+    </script>
+
     <aside id="workspaceRail" class="workspace-rail" aria-label="Навигация расследования">
         <a class="workspace-brand" href="#game" aria-label="Детектум — журнал расследования"><img class="workspace-monogram" src="/favicon.png?v=2" width="43" height="43" alt=""><span class="workspace-brand-name">Детектум</span></a>
         <nav id="workspaceNavHost" aria-label="Разделы игры"></nav>
@@ -791,7 +812,7 @@
     </aside>
 
     <script src="js/game-pdf.js?v=mobile-materials2"></script>
-    <script src="js/game.js?v=journal-pin1"></script>
+    <script src="js/game.js?v=first-paint1"></script>
     <script src="js/board-preview-cache.js?v=1"></script>
     <script src="js/board-application-previews.js?v=preview-cache3"></script>
     <script src="js/investigation-board.js?v=material-only1"></script>

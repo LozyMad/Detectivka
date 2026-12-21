@@ -146,6 +146,7 @@ app.get('/', (req, res) => {
 // Serve static files from frontend directory with proper MIME types
 app.use(express.static(path.join(__dirname, '../frontend'), {
   setHeaders: (res, filePath) => {
+    if (/\.html$/i.test(filePath)) res.setHeader('Cache-Control', 'no-store');
     if (/\.(?:webp|png|jpe?g|svg|gif|ico)$/i.test(filePath)) {
       res.setHeader('Cache-Control', 'public, max-age=86400');
     }
@@ -180,7 +181,7 @@ app.use('/api/internet-cafe', internetCafeRoutes);
 app.use('/api/applications', applicationRoutes);
 
 // Public guide must render without an account or a player API connection.
-app.get('/how-to-play', (req,res) => { res.sendFile(path.join(__dirname,'../frontend/how-to-play.html')); });
+app.get('/how-to-play', (req,res) => { res.set('Cache-Control', 'no-store'); res.sendFile(path.join(__dirname,'../frontend/how-to-play.html')); });
 
 // Player account pages share the same application shell.
 app.get('/house/:publicId', (req,res) => { res.set('Cache-Control','no-store'); res.sendFile(path.join(__dirname,'../frontend/house.html')); });
@@ -190,10 +191,12 @@ for (const route of ['/register','/account-login','/forgot-password','/reset-pas
 
 // Serve frontend
 app.get('/corporate', (req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.sendFile(path.join(__dirname, '../frontend/corporate.html'));
 });
 
 app.get('/admin-login', (req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.sendFile(path.join(__dirname, '../frontend/admin-login.html'));
 });
 
@@ -204,6 +207,7 @@ app.get('/game', (req, res) => {
 });
 
 app.get('/admin', (req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.sendFile(path.join(__dirname, '../frontend/admin.html'));
 });
 

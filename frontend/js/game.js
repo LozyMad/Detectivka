@@ -454,6 +454,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!checkAuth()) return;
     setupMobileGameLayout();
     restoreCollapsedTrips();
+    document.documentElement?.classList.remove('app-first-paint');
     // Start the banner request while room state and trip history are loading.
     try {
         const room = JSON.parse(gameStorage.getItem('room') || 'null');

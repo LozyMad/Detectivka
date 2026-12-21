@@ -428,6 +428,7 @@
   window.addEventListener('hashchange',openRoute);
   commandSearch();
   openRoute();
+  document.documentElement?.classList.remove('app-first-paint');
  }
  window.adminWorkspace={
   reveal,
