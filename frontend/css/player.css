@@ -1,5 +1,5 @@
 /* Detective archive: the same warm noir palette and typography as the landing page. */
-@import url('./site-fonts.css');
+@import url('./site-fonts.css?v=golos1');
 :root {
   color-scheme: only light;
   --bg: #0c0908;
@@ -10,11 +10,11 @@
   --muted: #b9aaa0;
   --accent: #d35c2b;
   --gold: #edb28c;
-  --font: 'Manrope', 'Segoe UI', sans-serif;
+  --font: 'Golos Text', 'Segoe UI', sans-serif;
 }
 * { box-sizing: border-box; }
 html { scroll-padding-top: 110px; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.75 var(--font); -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 500 14px/1.75 var(--font); -webkit-font-smoothing: antialiased; }
 body::before { content: ''; position: fixed; z-index: -1; inset: 0; background: radial-gradient(ellipse at 85% 0, #6e42211a, transparent 55%); pointer-events: none; }
 a { color: inherit; text-decoration: none; }
 a:hover { color: var(--gold); }
@@ -44,7 +44,7 @@ img { display: block; max-width: 100%; }
 .eyebrow { color: var(--gold); font-size: 10px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
 .muted { color: var(--muted); }
 h1, h2, h3, p { margin-top: 0; }
-h1, h2, h3 { font-family: var(--font); font-weight: 600; letter-spacing: -.04em; line-height: 1.25; overflow-wrap: anywhere; }
+h1, h2, h3 { font-family: 'Manrope', 'Segoe UI', sans-serif; font-weight: 600; letter-spacing: -.04em; line-height: 1.25; overflow-wrap: anywhere; }
 h1 { font-size: clamp(32px, 4vw, 50px); }
 h2 { font-size: 30px; }
 h3 { font-size: 22px; }
@@ -102,7 +102,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .history th { padding: 15px 17px; background: #211811; color: #bdab99; font-size: 9px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; text-align: left; }
 .history td { padding: 20px 17px; border-top: 1px solid var(--line); font-size: 12px; }
 .history .game-name { font-size: 13px; font-weight: 700; }
-.history td small { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; font-weight: 400; }
+.history td small { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; font-weight: 500; }
 .history .actions { min-width: 180px; }
 .history .button.small { min-height: 36px; padding: 8px 12px; font-size: 10px; }
 .status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border: 1px solid #65503e; border-radius: 4px; font-size: 10px; line-height: 1.4; white-space: nowrap; }
@@ -124,7 +124,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .case-bottom { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: auto; padding-top: 20px; }
 .case-card .case-bottom { border-top: 1px solid #d6b69a24; margin-top: auto; }
 .price { font-size: 21px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
-.price small { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; font-weight: 400; white-space: normal; }
+.price small { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; font-weight: 500; white-space: normal; }
 .tabs { display: flex; gap: 4px; padding: 4px; border: 1px solid #d6b69a32; border-radius: 100px; background: #17110e; }
 .tabs button { padding: 8px 17px; border: 0; border-radius: 100px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 600; }
 .tabs [aria-pressed=true] { background: #a64d29; color: #fff7ed; }
@@ -132,7 +132,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .bundle { background: linear-gradient(130deg, #362319, #1b130f); }
 .bundle ul { margin: 18px 0 22px; padding-left: 18px; color: #d0bca8; font-size: 12px; }
 .bundle li { margin: 6px 0; }
-.bundle .price s { margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.bundle .price s { margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 500; }
 .badge.discount { display: inline-block; padding: 5px 10px; border: 1px solid #b37c5266; border-radius: 4px; background: #74402844; color: #f1bb8d; font-size: 11px; }
 .empty { padding: 35px 24px; border: 1px dashed #584234; border-radius: 6px; color: var(--muted); background: #100c0a66; text-align: center; }
 .empty .button { margin-top: 14px; }
@@ -295,3 +295,5 @@ dialog::backdrop { background: #090603d9; backdrop-filter: blur(5px); }
   .header-help { padding-inline: 8px; gap: 5px; font-size: 11px; }
   .header-help svg { width: 13px; height: 13px; }
 }
+
+button, .button { font-family: 'Manrope', 'Segoe UI', sans-serif; }

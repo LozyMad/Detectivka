@@ -7,11 +7,11 @@
   --text: #f3e8d8;
   --muted: #b9aaa0;
   --ember: #d35c2b;
-  --font: 'Manrope', 'Segoe UI', sans-serif;
+  --font: 'Golos Text', 'Segoe UI', sans-serif;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 32px; }
-body { margin: 0; background: var(--background); color: var(--text); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--background); color: var(--text); font-family: var(--font); font-weight: 500; -webkit-font-smoothing: antialiased; }
 img { display: block; max-width: 100%; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; cursor: pointer; }
@@ -190,3 +190,5 @@ h3 { font-size: 17px; line-height: 1.4; font-weight: 700; letter-spacing: -.025e
 @media print {
   .reveal { opacity: 1 !important; transform: none !important; }
 }
+
+h1, h2, h3, button, .button { font-family: 'Manrope', 'Segoe UI', sans-serif; }
