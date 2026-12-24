@@ -76,7 +76,7 @@ function createIndividualAiReviews({query, transaction, roomSync, postgres, grad
       const questions = (await q(`SELECT a.id,a.question_text,c.criteria FROM questions a
         LEFT JOIN scenario_question_criteria c ON c.scenario_id=a.scenario_id AND c.question_id=a.id
         WHERE a.scenario_id=$1 AND a.is_active=TRUE ORDER BY a.question_order,a.id`, [room.scenario_id])).rows;
-      const frozen = freezeScenarioRubric(room.scenario_id, questions);
+      const frozen = freezeScenarioRubric(room.scenario_id, questions, undefined, room);
       if (!frozen) return {available: false};
       const saved = (await q('SELECT question_id,answer_text FROM question_answers WHERE room_user_id=$1 ORDER BY id', [identity.id])).rows;
       const byQuestion = new Map(saved.map(a => [Number(a.question_id), a.answer_text]));

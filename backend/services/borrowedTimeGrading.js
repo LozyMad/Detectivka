@@ -1,6 +1,7 @@
 'use strict';
 
 const VERSION = 'borrowed-time-2026-10-21-v5';
+const v6=require('./borrowedTimeV6');
 const normalize = text => String(text || '').toLocaleLowerCase('ru').replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const rules = [
   {
@@ -47,7 +48,8 @@ const rules = [
   }
 ];
 
-function freezeRubric(questions) {
+function freezeRubric(questions,{version=VERSION}={}) {
+  if(![VERSION,v6.VERSION].includes(version))return null;
   if (questions.length !== rules.length) return null;
   const seen = new Set();
   const result = questions.map(question => {
@@ -59,7 +61,8 @@ function freezeRubric(questions) {
     if (index === 5 && normalize(question.question_text).includes('в автомастерской')) {
       items[4] = {id: 'defense', points: 1, text: 'Томаш заступался за Марека и просил отсрочку. Эпизод с Rolex для узкой формулировки не требуется.'};
     }
-    return {...question, ai_rule: {version: VERSION, answer, items, note}};
+    const ai_rule={version:VERSION,answer,items,note};
+    return {...question,ai_rule:version===v6.VERSION?v6.adaptRule(ai_rule,index):ai_rule};
   });
   return result.some(item => !item) ? null : result;
 }
@@ -68,4 +71,4 @@ function describeRule(rule) {
   return rule.answer+'\n\nКритерии:\n'+rule.items.map(item=>`${item.points} б.: ${item.text}`).join('\n')+'\n\n'+rule.note;
 }
 
-module.exports = {VERSION, rules, freezeRubric, describeRule};
+module.exports = {VERSION, rules, freezeRubric, describeRule, LATEST_VERSION:v6.VERSION, versionForRoom:v6.versionForRoom};

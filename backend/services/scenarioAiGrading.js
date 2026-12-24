@@ -42,7 +42,7 @@ function configured(scenarioId) {
   return id > 0 && (id === scenarioIds.borrowedTime || (id === scenarioIds.stavka && !!stavka) || id === windowCase?.scenarioId);
 }
 
-function freezeScenarioRubric(scenarioId, questions, productId) {
+function freezeScenarioRubric(scenarioId, questions, productId, room) {
   const id = Number(scenarioId);
   if (stavka && id === scenarioIds.stavka) {
     if (questions.length !== stavka.rules.length) return null;
@@ -56,7 +56,7 @@ function freezeScenarioRubric(scenarioId, questions, productId) {
     return frozen.every(Boolean) ? frozen : null;
   }
   if (id === windowCase?.scenarioId && (!productId || productId === 'window-case')) return windowCase.freeze(questions);
-  if (id === scenarioIds.borrowedTime || productId === 'borrowed-time') return borrowedTime.freezeRubric(questions);
+  if (id === scenarioIds.borrowedTime || productId === 'borrowed-time') return borrowedTime.freezeRubric(questions,{version:borrowedTime.versionForRoom(room)});
   return null;
 }
 

@@ -111,7 +111,7 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
     let questions=(await q('SELECT id,question_text FROM questions WHERE scenario_id=$1 AND is_active=TRUE ORDER BY question_order,id',[room.scenario_id])).rows.map(item=>({...item,criteria:criteria.find(c=>Number(c.question_id)===Number(item.id))?.criteria||'',auto_answers:rubric.find(r=>Number(r.question_id)===Number(item.id))?.answers||null}));
     if(aiReviews.enabled&&!preserveLegacy){
       const privateWindow=product?.id==='window-case' ? await windowAi.freeze(q,room.scenario_id,questions) : null;
-      questions=privateWindow||freezeScenarioRubric(room.scenario_id,questions,product?.id)||questions;
+      questions=privateWindow||freezeScenarioRubric(room.scenario_id,questions,product?.id,room)||questions;
       questions=freezeRoomEvidence(room,questions,preserveLegacy);
     }
     const legacy=preserveLegacy&&room.state==='finished'&&owner?.result_status==='graded';
@@ -177,7 +177,7 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
     if(!questions.length)return null;
     if(questions.every(item=>item.ai_rule))return questions;
     if(questions.some(item=>item.ai_rule))return null;
-    return freezeScenarioRubric(room.scenario_id,questions,product?.id);
+    return freezeScenarioRubric(room.scenario_id,questions,product?.id,room);
   }
   async function startAiReview(admin,id,body={}){
     await roomAccess(admin,id);mutation(body);

@@ -429,3 +429,18 @@ for(const [title,roomCreated,preserveLegacy,expected] of [
   assert.equal(f.calls(),1);
  });
 }
+
+test('AI recovery keeps pre-rollout room on v5 and freezes missing rules for a post-rollout room as v6',async t=>{
+  const {LATEST_VERSION}=require('../backend/services/borrowedTimeGrading');
+  for(const [roomCreated,expected] of [['2026-12-24T09:34:59Z',VERSION],['2026-12-24T09:35:01Z',LATEST_VERSION]]){
+    let sent;
+    const f=await fixture(t,{adminDuration:5400,roomCreated,grade:async payload=>{sent=payload;return {grades:fullGrades(payload.questions),usage:{}};}});
+    await withoutAiRules(f);await f.finish();
+    assert.equal((await f.scoring.review(organizer,1)).ai_start_available,true);
+    await f.scoring.startAiReview(organizer,1,startBody());
+    await f.scoring.aiReviews.tick();
+    assert.ok(sent.questions.every(q=>q.ai_rule.version===expected));
+    const summary=await f.scoring.publicSummary(1);
+    assert.equal(summary.points,35);
+  }
+});

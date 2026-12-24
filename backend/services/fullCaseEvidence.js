@@ -2,7 +2,8 @@
 
 const text=value=>String(value??'').toLocaleLowerCase('ru').replace(/ё/g,'е').trim();
 const EVIDENCE_ROLLOUT_AT=Date.parse('2026-12-19T11:17:17Z');
-const borrowedVersion='borrowed-time-2026-10-21-v5';
+const {VERSION,LATEST_VERSION}=require('./borrowedTimeGrading');
+const borrowedVersions=new Set([VERSION,LATEST_VERSION]);
 const stavkaQuestions=new Map([
  ['stavka-na-molchanie-2026-11-09-v2',0],
  ['stavka-na-molchanie-2026-11-18-v3',10]
@@ -27,7 +28,7 @@ function supplementGrade({questions,answers,index,entry}) {
   if(!own||!entry||!Array.isArray(entry.matched)||!Array.isArray(rule?.items)) return entry;
   const items=new Map(rule.items.map(item=>[item.id,item]));
   let ids=[], evidence, comment;
-  if(rule.version===borrowedVersion&&index===4&&
+  if(borrowedVersions.has(rule.version)&&index===4&&
       items.get('pawnshop')?.points===1&&items.get('current')?.points===1&&shortPlace.test(own)){
     // The question asks where the object is *now*. The short locative answers
     // both of these elements, but does not assert the name of the pawnshop.
@@ -51,11 +52,11 @@ function supplementGrade({questions,answers,index,entry}) {
   if(matched.length===entry.matched.length||matched.some(id=>!items.has(id)))return entry;
   const grade=matched.reduce((n,id)=>n+items.get(id).points,0);
   if(!Number.isInteger(grade)||grade>5||grade<=entry.grade)return entry;
-  return {...entry,matched,grade,evidence,comment:rule.version===borrowedVersion?comment:[entry.comment,comment].filter(Boolean).join(' ').slice(0,1000)};
+  return {...entry,matched,grade,evidence,comment:borrowedVersions.has(rule.version)?comment:[entry.comment,comment].filter(Boolean).join(' ').slice(0,1000)};
 }
 function eligible(questions) {
   const version=questions[0]?.ai_rule?.version;
-  const count=version===borrowedVersion?7:stavkaQuestions.get(version)===0?11:stavkaQuestions.has(version)?12:0;
+  const count=borrowedVersions.has(version)?7:stavkaQuestions.get(version)===0?11:stavkaQuestions.has(version)?12:0;
   return count>0&&questions.length===count&&questions.every(q=>q.ai_rule?.version===version&&Array.isArray(q.ai_rule.items));
 }
 function freezeRoomEvidence(room,questions,preserveLegacy) {
