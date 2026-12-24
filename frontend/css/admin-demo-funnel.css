@@ -17,7 +17,7 @@
   flex-wrap: wrap;
   margin-block: 16px;
 }
-#demo-funnel select {
+#demo-funnel select, #demo-funnel input[type=date] {
   font: inherit;
   color: inherit;
   background: transparent;
@@ -25,6 +25,8 @@
   border-radius: 4px;
   padding: 4px 8px;
 }
+#demo-funnel .funnel-dates { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; }
+#demo-funnel .funnel-dates[hidden] { display: none; }
 #demo-funnel option { color: #24211d; background: #fff; }
 #demo-funnel p { font-size: 14px; margin-block: 12px; }
 #demo-funnel .funnel-scroll { overflow: auto; max-height: 340px; margin-block: 12px 20px; }

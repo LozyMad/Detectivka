@@ -3,6 +3,7 @@ const { createHash } = require('node:crypto');
 const DAY = 86400000;
 const WINDOW = 7 * DAY;
 const RETENTION = 30 * DAY;
+const MOSCOW_OFFSET = 3 * 60 * 60 * 1000;
 const devices = new Set(['mobile', 'tablet', 'desktop']);
 const placements = new Set(['hero', 'sticky', 'together', 'card', 'case', 'checkout', 'start', 'final']);
 const tags = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
@@ -26,9 +27,98 @@ function visitKey(visit) {
 
 // One row per browser, not a clickstream. Server-only stages are derived from the
 // organizer's existing records, including starts on another device and resumed games.
-function createDemoFunnel({ query, now = Date.now }) {
+function moscowDay(time) {
+  return new Date(time + MOSCOW_OFFSET).toISOString().slice(0, 10);
+}
+
+function dayStart(day) {
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return NaN;
+  const time = Date.parse(day + 'T00:00:00+03:00');
+  return Number.isFinite(time) && moscowDay(time) === day ? time : NaN;
+}
+
+function reportPeriod(period, end) {
+  if ([7, 14, 30].includes(period)) {
+    return { days: period, start: end - period * DAY, before: end + 1, includeArchive: false };
+  }
+  if (period === 'all') {
+    return { days: 'all', start: dayStart('0001-01-01'), before: end + 1, archiveFrom: '0001-01-01', archiveUntil: moscowDay(end + DAY), includeArchive: true };
+  }
+  if (period && typeof period === 'object') {
+    const start = dayStart(period.from);
+    const last = dayStart(period.to);
+    if (Number.isFinite(start) && Number.isFinite(last) && start <= last && last <= end) {
+      return { days: null, from: period.from, to: period.to, start,
+        before: Math.min(end + 1, last + DAY), archiveFrom: period.from,
+        archiveUntil: moscowDay(last + DAY), includeArchive: true };
+    }
+  }
+  throw Object.assign(new Error('Укажите 7, 14, 30 дней, весь период или корректный диапазон дат по Москве'), { code: 'INVALID_FUNNEL_PERIOD' });
+}
+
+function createDemoFunnel({ query, transaction, postgres = false, now = Date.now }) {
+  // Never fall back to non-atomic cleanup: data must first be safely archived.
+  if (typeof transaction !== 'function') throw new TypeError('Demo funnel requires database transactions');
   const cutoff = () => new Date(now() - WINDOW).toISOString();
-  const prune = () => query('DELETE FROM demo_visits WHERE visited_at < $1', [new Date(now() - RETENTION).toISOString()]);
+
+  async function selectRows(q, start, before) {
+    const { rows } = await q(
+      `SELECT v.visit_hash, v.visited_at, v.device, v.utm_source, v.utm_medium, v.utm_campaign,
+         v.utm_content, v.utm_term, v.placement, v.clicked_at, v.catalog_at, v.demo_details_at,
+         v.paid_details_at, v.form_at, v.auth_kind, v.guest_at, v.newspaper_at, v.faq_at,
+         CASE WHEN r.id IS NOT NULL THEN g.created_at END AS room_created_at,
+         r.game_start_time AS started_at, a.completed_at,
+         CASE WHEN r.game_start_time IS NOT NULL THEN (
+           SELECT MIN(t.attempted_at) FROM visit_attempts t
+           WHERE t.room_id=r.id AND t.user_id=g.room_user_id
+         ) END AS trip_at
+       FROM demo_visits v
+       LEFT JOIN player_runs g ON g.account_id=v.account_id AND g.is_owner=1
+         AND g.product_id IN ('borrowed-time','window-case') AND g.created_at>=v.visited_at
+       LEFT JOIN rooms r ON r.id=g.room_id AND r.is_test=FALSE
+       LEFT JOIN player_attempts a ON a.run_id=g.id
+       WHERE v.visited_at >= $1 AND v.visited_at < $2`,
+      [new Date(start).toISOString(), new Date(before).toISOString()]);
+    return rows;
+  }
+
+  async function prune() {
+    const end = now();
+    // Move only whole Moscow days beyond the existing 30-day rolling window.
+    // Such cohorts are mature (seven-day attribution is already complete).
+    const before = dayStart(moscowDay(end - RETENTION));
+    return transaction(async q => {
+      // Serialize pruning across PostgreSQL processes; SQLite uses BEGIN IMMEDIATE.
+      if (postgres) {
+        await q('LOCK TABLE demo_funnel_daily IN EXCLUSIVE MODE');
+        await q('LOCK TABLE demo_visits IN SHARE ROW EXCLUSIVE MODE');
+      }
+      const { rows: oldest } = await q('SELECT MIN(visited_at) AS first_visit, COUNT(*) AS visits FROM demo_visits WHERE visited_at < $1', [new Date(before).toISOString()]);
+      if (!oldest[0]?.first_visit) return;
+      const first = timestamp(oldest[0].first_visit);
+      if (!Number.isFinite(first)) throw new Error('Invalid demo visit date');
+      if (first >= before) return;
+      const rows = await selectRows(q, dayStart(moscowDay(first)), before);
+      const byDay = new Map();
+      for (const row of rows) {
+        const day = moscowDay(timestamp(row.visited_at));
+        if (!byDay.has(day)) byDay.set(day, []);
+        byDay.get(day).push(row);
+      }
+      // The archive is aggregate-only: no hash, account ID or exact visit timestamp.
+      // Deliberately fail on a duplicate day rather than overwrite or double-count it.
+      // Archive insertion and raw deletion commit together, or neither does.
+      let archivedVisits = 0;
+      for (const [day, dailyRows] of byDay) {
+        const summary = summarize(dailyRows, null, end);
+        if (summary.total.visits !== summary.mature.visits) throw new Error('Cannot archive an unfinished cohort');
+        await q('INSERT INTO demo_funnel_daily (day_msk, summary) VALUES ($1, $2)', [day, JSON.stringify(summary)]);
+        archivedVisits += summary.total.visits;
+      }
+      if (archivedVisits !== Number(oldest[0].visits)) throw new Error('Demo archive count mismatch');
+      if (archivedVisits) await q('DELETE FROM demo_visits WHERE visited_at < $1', [new Date(before).toISOString()]);
+    });
+  }
 
   async function init() {
     await query(`CREATE TABLE IF NOT EXISTS demo_visits (
@@ -38,6 +128,7 @@ function createDemoFunnel({ query, now = Date.now }) {
       clicked_at TEXT, placement TEXT, form_at TEXT, auth_at TEXT, auth_kind TEXT, guest_at TEXT,
       account_id TEXT UNIQUE REFERENCES player_accounts(id) ON DELETE SET NULL
     )`);
+    await query('CREATE TABLE IF NOT EXISTS demo_funnel_daily (day_msk TEXT PRIMARY KEY, summary TEXT NOT NULL)');
     await query('CREATE INDEX IF NOT EXISTS idx_demo_visits_time ON demo_visits(visited_at)');
     await query('CREATE INDEX IF NOT EXISTS idx_demo_trip_time ON visit_attempts(room_id, user_id, attempted_at)');
     await prune();
@@ -98,25 +189,22 @@ function createDemoFunnel({ query, now = Date.now }) {
       [new Date(now()).toISOString(), cutoff(), roomId]);
   }
 
-  async function report(days = 30) {
+  async function report(period = 30) {
     const end = now();
-    const start = new Date(end - days * DAY).toISOString();
-    const { rows } = await query(
-      `SELECT v.visit_hash, v.visited_at, v.device, v.utm_source, v.utm_medium, v.utm_campaign,
-         v.utm_content, v.utm_term, v.placement, v.clicked_at, v.catalog_at, v.demo_details_at,
-         v.paid_details_at, v.form_at, v.auth_kind, v.guest_at, v.newspaper_at, v.faq_at,
-         CASE WHEN r.id IS NOT NULL THEN g.created_at END AS room_created_at,
-         r.game_start_time AS started_at, a.completed_at,
-         CASE WHEN r.game_start_time IS NOT NULL THEN (
-           SELECT MIN(t.attempted_at) FROM visit_attempts t
-           WHERE t.room_id=r.id AND t.user_id=g.room_user_id
-         ) END AS trip_at
-       FROM demo_visits v
-       LEFT JOIN player_runs g ON g.account_id=v.account_id AND g.is_owner=1
-         AND g.product_id IN ('borrowed-time','window-case') AND g.created_at>=v.visited_at
-       LEFT JOIN rooms r ON r.id=g.room_id AND r.is_test=FALSE
-       LEFT JOIN player_attempts a ON a.run_id=g.id WHERE v.visited_at >= $1`, [start]);
-    return summarize(rows, days, end);
+    const range = reportPeriod(period, end);
+    return transaction(async q => {
+      // Raw rows and historic aggregates must be read in one consistent snapshot.
+      // Otherwise a concurrent cleanup could make a day's counts disappear or double.
+      if (postgres) await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+      const live = summarize(await selectRows(q, range.start, range.before), range.days, end);
+      if (!range.includeArchive) return live;
+      const { rows } = await q(
+        'SELECT summary FROM demo_funnel_daily WHERE day_msk >= $1 AND day_msk < $2 ORDER BY day_msk',
+        [range.archiveFrom, range.archiveUntil]);
+      const merged = mergeSummaries([...rows.map(row => JSON.parse(row.summary)), live], range.days);
+      if (range.from) Object.assign(merged, { from: range.from, to: range.to });
+      return merged;
+    });
   }
 
   return { init, prune, record, identify, guestJoined, report };
@@ -181,4 +269,32 @@ function summarize(rows, days, end) {
   return { days, window_days: 7, total, mature, devices: ranked(devices), placements: ranked(placements), campaigns: ranked(campaigns) };
 }
 
-module.exports = { createDemoFunnel };
+function mergeSummaries(summaries, days) {
+  const total = { visits: 0 };
+  const mature = { visits: 0 };
+  const grouping = { devices: { labels: ['device'], rows: new Map() },
+    placements: { labels: ['placement'], rows: new Map() },
+    campaigns: { labels: tags, rows: new Map() } };
+  function addCounts(target, source) {
+    for (const [key, value] of Object.entries(source)) {
+      if (typeof value === 'number') target[key] = (target[key] || 0) + value;
+    }
+  }
+  for (const summary of summaries) {
+    addCounts(total, summary.total);
+    addCounts(mature, summary.mature);
+    for (const [group, { labels, rows }] of Object.entries(grouping)) {
+      for (const data of summary[group]) {
+        const groupLabels = Object.fromEntries(labels.map(label => [label, data[label]]));
+        const key = JSON.stringify(groupLabels);
+        if (!rows.has(key)) rows.set(key, groupLabels);
+        addCounts(rows.get(key), data);
+      }
+    }
+  }
+  const ranked = rows => [...rows.values()].sort((a, b) => b.visits - a.visits);
+  return { days, window_days: 7, total, mature,
+    devices: ranked(grouping.devices.rows), placements: ranked(grouping.placements.rows), campaigns: ranked(grouping.campaigns.rows) };
+}
+
+module.exports = { createDemoFunnel, reportPeriod };

@@ -6,6 +6,19 @@
   const status = panel.querySelector('[role=status]');
   const report = panel.querySelector('.funnel-report');
   const refresh = panel.querySelector('button');
+  const dates = panel.querySelector('.funnel-dates');
+  const from = panel.querySelector('#demo-funnel-from');
+  const to = panel.querySelector('#demo-funnel-to');
+  const moscowDay = time => new Date(time + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  function updateDates() {
+    dates.hidden = period.value !== 'custom';
+    if (dates.hidden) return;
+    const today = moscowDay(Date.now());
+    from.max = to.max = today;
+    if (!from.value) from.value = moscowDay(Date.now() - 29 * 86400000);
+    if (!to.value) to.value = today;
+  }
   const device = { mobile: 'Телефон', tablet: 'Планшет', desktop: 'Компьютер' };
   const button = {
     hero: 'Первый экран', sticky: 'Нижняя панель', together: 'С кем играть',
@@ -56,7 +69,7 @@
     status.textContent = mature.visits
       ? `Запустили дело за 7 дней — ${share(mature.starts, mature.visits)} (${mature.starts} из ${mature.visits}). Учтены первые визиты, с которых прошло 7 дней.`
       : 'Для итоговой конверсии нужны первые визиты давностью от 7 дней. Ниже показаны промежуточные данные.';
-    report.append(element('p', 'Каждый браузер учитывается один раз за 30 дней. Действия организаторов за первые 7 дней привязаны к первому визиту. Гость по ссылке не считается отдельным стартом. Шаги могут проходить в разном порядке.'));
+    report.append(element('p', 'Каждый браузер учитывается один раз за 30 дней. После очистки исходных записей история остаётся в обезличенных суточных итогах. Действия организаторов за первые 7 дней привязаны к первому визиту. Гость по ссылке не считается отдельным стартом. Шаги могут проходить в разном порядке.'));
     table('Действия за 7 дней с первого визита', ['Действие', 'Посетители', 'От всех визитов'],
       Object.entries(steps).map(([id, label]) => [label, total[id], share(total[id], total.visits)]));
     for (const [title, groups, label] of [
@@ -73,11 +86,19 @@
 
   async function load() {
     if (!panel.open || panel.hidden || refresh.disabled) return;
-    refresh.disabled = period.disabled = true;
+    updateDates();
     report.replaceChildren();
+    if (period.value === 'custom' && (!from.value || !to.value || from.value > to.value || to.value > moscowDay(Date.now()))) {
+      status.textContent = 'Укажите корректный диапазон дат по Москве.';
+      return;
+    }
+    const params = period.value === 'custom'
+      ? new URLSearchParams({ from: from.value, to: to.value })
+      : new URLSearchParams({ days: period.value });
+    refresh.disabled = period.disabled = from.disabled = to.disabled = true;
     status.textContent = 'Загружаем отчёт…';
     try {
-      const response = await window.gameNetwork.fetch('/api/player/admin/manage/demo-funnel?days=' + period.value, {
+      const response = await window.gameNetwork.fetch('/api/player/admin/manage/demo-funnel?' + params, {
         headers: { Authorization: 'Bearer ' + localStorage.getItem('token') }, cache: 'no-store',
       });
       if (!response.ok) throw new Error();
@@ -85,10 +106,12 @@
     } catch {
       status.textContent = 'Не удалось загрузить отчёт. Проверьте подключение и повторите попытку.';
     } finally {
-      refresh.disabled = period.disabled = false;
+      refresh.disabled = period.disabled = from.disabled = to.disabled = false;
     }
   }
   panel.addEventListener('toggle', load);
   refresh.addEventListener('click', load);
   period.addEventListener('change', load);
+  from.addEventListener('change', load);
+  to.addEventListener('change', load);
 })();

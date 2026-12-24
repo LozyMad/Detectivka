@@ -34,17 +34,32 @@ function createPlayerAdmin({query:rawQuery, transaction:rawTransaction, roomSync
     for(const row of rows){const room=await roomSync(row.id);if(room?.state==='finished')await finalizeRoom(row.id);}
     return (await query(`SELECT g.id AS run_id,g.product_id,g.attempt_number,g.is_owner,g.score,g.result_status,g.elapsed_seconds,r.id,r.name,r.state,r.is_shared,r.duration_seconds,r.game_end_time,r.paused_at,s.name AS title FROM player_runs g JOIN rooms r ON r.id=g.room_id JOIN scenarios s ON s.id=r.scenario_id WHERE g.account_id=$2 AND (${roomScope(admin)}) ORDER BY g.created_at DESC`,[admin.id,id])).rows.map(r=>({...r,remaining_seconds:remainingSeconds(r)}));
   }
+  // Attribution is optional and limited to super-admin; the archive never contains account IDs.
+  async function withRegistrationSources(admin,accounts) {
+    if(!superAdmin(admin)||!accounts.length)return accounts;
+    const ids=accounts.map(a=>a.id);
+    try {
+      const {rows}=await query(`SELECT account_id,visited_at,auth_kind,utm_source,utm_medium,utm_campaign,utm_content,utm_term,device
+        FROM demo_visits WHERE account_id IN (${ids.map((_,i)=>'$'+(i+1)).join(',')})`,ids);
+      const byId=new Map(rows.map(({account_id,...fields})=>[account_id,fields]));
+      return accounts.map(a=>({...a,registration_source:byId.get(a.id)||null}));
+    } catch(error) {
+      // Analytics unavailable must never block normal organizer work.
+      console.warn('[Admin] Registration attribution unavailable:',error.code||error.name);
+      return accounts.map(a=>({...a,registration_source:null,registration_source_unavailable:true}));
+    }
+  }
   async function players(admin,filters={}) {
     staff(admin); const p=paging(filters);
     const rows=(await query(`SELECT a.id,a.username,a.email,a.created_at,ph.phone,(SELECT COUNT(*) FROM player_runs g JOIN rooms r ON r.id=g.room_id WHERE g.account_id=a.id AND g.is_owner=1 AND (${roomScope(admin)})) AS games_count FROM player_accounts a LEFT JOIN player_account_phones ph ON ph.account_id=a.id WHERE (${playerScope(admin)}) ORDER BY a.created_at DESC,a.id`,[admin.id])).rows;
     // SQLite LOWER/NOCASE handles ASCII only; filter Unicode names after applying access scope.
     const found=rows.filter(a=>(a.username+' '+a.email).toLocaleLowerCase('ru').includes(p.search.toLocaleLowerCase('ru')));
-    return {items:found.slice(p.offset,p.offset+p.limit),total:found.length,page:p.page,pages:Math.max(1,Math.ceil(found.length/p.limit)),can_grant:!!superAdmin(admin)};
+    return {items:await withRegistrationSources(admin,found.slice(p.offset,p.offset+p.limit)),total:found.length,page:p.page,pages:Math.max(1,Math.ceil(found.length/p.limit)),can_grant:!!superAdmin(admin)};
   }
   async function player(admin,id) {
     const a=await account(admin,id);const games=await roomsForAccount(admin,id);
     const products=(await query(`SELECT p.id,p.title,p.price,p.published,p.max_attempts,e.acquired_at,CASE WHEN p.price=0 OR e.account_id IS NOT NULL THEN 1 ELSE 0 END AS owned,(SELECT COUNT(*) FROM player_attempts t WHERE t.account_id=$2 AND t.product_id=p.id) AS used,COALESCE((SELECT SUM(c.amount) FROM player_attempt_credits c WHERE c.account_id=$2 AND c.product_id=p.id),0) AS extra FROM player_products p JOIN scenarios s ON s.id=p.scenario_id LEFT JOIN player_entitlements e ON e.product_id=p.id AND e.account_id=$2 WHERE (${productScope(admin)}) ORDER BY p.price,p.title`,[admin.id,id])).rows.map(p=>({...p,owned:!!p.owned,used:Number(p.used),extra:Number(p.extra),attempts_left:Math.max(0,Number(p.max_attempts)+Number(p.extra)-Number(p.used))}));
-    return {account:a,products,games,can_grant:!!superAdmin(admin),journal:await journal(admin,{account_id:id})};
+    return {account:(await withRegistrationSources(admin,[a]))[0],products,games,can_grant:!!superAdmin(admin),journal:await journal(admin,{account_id:id})};
   }
   async function roomIdentity(admin,id,q=query) {
     staff(admin);const row=await one(q,`SELECT r.* FROM rooms r JOIN shared_rooms h ON h.room_id=r.id WHERE r.id=$2 AND (${roomScope(admin)})`,[admin.id,id]);

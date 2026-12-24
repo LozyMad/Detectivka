@@ -7,9 +7,16 @@ router.use(authenticateToken,adminRequired);
 router.use((req,res,next)=>{res.set('Cache-Control','no-store');next();});
 const wrap=handler=>(req,res,next)=>Promise.resolve().then(()=>handler(req,res)).catch(next);
 router.get('/demo-funnel', superAdminRequired, wrap(async (req, res) => {
-  const days = Number(req.query.days || 30);
-  if (![7, 14, 30].includes(days)) return res.status(400).json({error: 'Укажите период в 7, 14 или 30 дней'});
-  res.json(await demoFunnel.report(days));
+  const { days, from, to } = req.query;
+  const period = from !== undefined || to !== undefined
+    ? (days === undefined ? { from, to } : null)
+    : days === undefined ? 30 : days === 'all' ? 'all' : ['7', '14', '30'].includes(days) ? Number(days) : null;
+  try {
+    res.json(await demoFunnel.report(period));
+  } catch (error) {
+    if (error.code !== 'INVALID_FUNNEL_PERIOD') throw error;
+    res.status(400).json({error: error.message});
+  }
 }));
 router.get('/case-feedback',superAdminRequired,wrap(async(req,res)=>res.json(await caseFeedback.list(req.query.page))));
 router.get('/players',wrap(async(req,res)=>res.json(await cabinet.admin.players(req.user,req.query))));

@@ -22,10 +22,21 @@ async function fixture(t) {
     'CREATE TABLE player_attempts (run_id TEXT, completed_at TEXT)',
   ]) await query(sql);
   let now = Date.parse('2026-12-01T10:00:00.600Z');
-  const funnel = createDemoFunnel({ query, now: () => now });
+  const transaction = async work => {
+    await query('BEGIN IMMEDIATE');
+    try {
+      const result = await work(query);
+      await query('COMMIT');
+      return result;
+    } catch (error) {
+      await query('ROLLBACK');
+      throw error;
+    }
+  };
+  const funnel = createDemoFunnel({ query, transaction, now: () => now });
   await funnel.init();
   const after = n => new Date(now + day*n).toISOString();
-  return { funnel, query, after, advance: n => { now += day*n; } };
+  return { funnel, query, after, advance: n => { now += day*n; }, setNow: value => { now = Date.parse(value); } };
 }
 
 test('first touch survives retries, late delivery and a switch to login', async t => {
@@ -57,6 +68,19 @@ test('first touch survives retries, late delivery and a switch to login', async 
   advance(31);
   await funnel.prune();
   assert.equal((await query('SELECT * FROM demo_visits')).rows.length, 0);
+  const archived = await funnel.report('all');
+  assert.deepEqual(archived.total, report.total);
+  assert.deepEqual(archived.mature, report.total);
+  assert.deepEqual(archived.devices, report.devices);
+  assert.deepEqual(archived.placements, report.placements);
+  assert.deepEqual(archived.campaigns, report.campaigns);
+  assert.equal((await funnel.report()).total.visits, 0);
+  const saved = (await query('SELECT * FROM demo_funnel_daily')).rows;
+  assert.equal(saved[0].day_msk, '2026-12-01');
+  assert.doesNotMatch(saved[0].summary, /visit_hash|account_id|owner|other|visited_at/);
+  await funnel.prune();
+  assert.equal((await query('SELECT * FROM demo_funnel_daily')).rows.length, 1);
+  assert.deepEqual(await funnel.report('all'), archived);
 });
 
 test('only actual demo runs by the organizer count, once per visitor within the first seven days', async t => {
@@ -101,6 +125,100 @@ test('only actual demo runs by the organizer count, once per visitor within the 
   assert.equal((await funnel.report(7)).total.visits, 0);
 });
 
+test('migration archives only complete Moscow days without changing the rolling boundary', async t => {
+  const { funnel, query, setNow } = await fixture(t);
+  // Visits one millisecond apart fall on two different Moscow calendar dates.
+  setNow('2026-12-01T20:59:59.999Z');
+  await funnel.record({ visit, event:'landing_demo_click', placement:'card' });
+  await funnel.identify(visit, 'owner', 'register');
+  setNow('2026-12-01T21:00:00.000Z');
+  const second = { ...visit, id: 'b'.repeat(32) };
+  await funnel.record({ visit:second, event:'landing_demo_click', placement:'card' });
+  await funnel.identify(second, 'other', 'login');
+  const gameTime = '2026-12-03T09:00:00.000Z';
+  await query("INSERT INTO player_runs VALUES ('old-run',11,42,'owner','window-case',$1,1)", [gameTime]);
+  await query('INSERT INTO rooms VALUES (11,0,$1)', [gameTime]);
+  await query("INSERT INTO visit_attempts VALUES (11,42,'2026-12-03 09:00:10')");
+  await query("INSERT INTO player_attempts VALUES ('old-run','2026-12-03T09:20:00.000Z')");
+
+  setNow('2026-12-31T21:00:00.000Z');
+  const beforeArchive = await funnel.report('all');
+  const rolling = await funnel.report(30);
+  assert.equal(beforeArchive.total.visits, 2);
+  assert.equal(rolling.total.visits, 1);
+  assert.equal(rolling.total.returning, 1);
+
+  // Calling init exercises the production migration and startup cleanup path.
+  await funnel.init();
+  assert.equal((await query('SELECT * FROM demo_visits')).rows.length, 1);
+  assert.deepEqual((await query('SELECT day_msk FROM demo_funnel_daily')).rows.map(r => r.day_msk), ['2026-12-01']);
+  assert.deepEqual(await funnel.report('all'), beforeArchive);
+  assert.deepEqual(await funnel.report(30), rolling);
+  const december1 = await funnel.report({ from:'2026-12-01', to:'2026-12-01' });
+  const december2 = await funnel.report({ from:'2026-12-02', to:'2026-12-02' });
+  assert.equal(december1.total.visits, 1);
+  assert.equal(december1.total.registrations, 1);
+  // A game started and completed on a later day remains attributed to the first visit.
+  for (const key of ['rooms', 'starts', 'first_trips', 'completions']) assert.equal(december1.total[key], 1, key);
+  assert.equal(december2.total.visits, 1);
+  assert.equal(december2.total.returning, 1);
+  assert.equal(december2.total.starts, 0);
+  assert.equal(beforeArchive.campaigns.length, 1);
+  assert.equal(beforeArchive.campaigns[0].visits, 2);
+  assert.equal(beforeArchive.devices[0].visits, 2);
+  assert.equal(beforeArchive.placements[0].visits, 2);
+  await funnel.prune();
+  assert.deepEqual(await funnel.report('all'), beforeArchive);
+
+  // On the next cleanup the second day joins the historic totals, with no overlap.
+  setNow('2027-01-01T21:00:00.000Z');
+  await funnel.prune();
+  assert.equal((await query('SELECT * FROM demo_visits')).rows.length, 0);
+  assert.equal((await query('SELECT * FROM demo_funnel_daily')).rows.length, 2);
+  assert.deepEqual(await funnel.report('all'), beforeArchive);
+  await query("DELETE FROM player_accounts WHERE id='owner'");
+  await query("DELETE FROM rooms WHERE id=11");
+  assert.deepEqual(await funnel.report('all'), beforeArchive);
+});
+
+test('a failure during raw deletion rolls back the archive and leaves data available for retry', async t => {
+  const { funnel, query, advance } = await fixture(t);
+  await funnel.record({ visit, event:'landing_view' });
+  advance(31);
+  const expected = await funnel.report('all');
+  await query("CREATE TRIGGER fail_cleanup BEFORE DELETE ON demo_visits BEGIN SELECT RAISE(ABORT, 'test cleanup failure'); END");
+  await assert.rejects(funnel.prune(), /test cleanup failure/);
+  assert.equal((await query('SELECT * FROM demo_funnel_daily')).rows.length, 0);
+  assert.equal((await query('SELECT * FROM demo_visits')).rows.length, 1);
+  assert.deepEqual(await funnel.report('all'), expected);
+  await query('DROP TRIGGER fail_cleanup');
+  await funnel.prune();
+  assert.equal((await query('SELECT * FROM demo_funnel_daily')).rows.length, 1);
+  assert.equal((await query('SELECT * FROM demo_visits')).rows.length, 0);
+  assert.deepEqual(await funnel.report('all'), expected);
+});
+
+test('date ranges reject invalid dates and include both Moscow calendar endpoints', async t => {
+  const { funnel, setNow } = await fixture(t);
+  setNow('2026-12-01T20:59:59.999Z');
+  await funnel.record({ visit, event:'landing_view' });
+  setNow('2026-12-01T21:00:00.000Z');
+  await funnel.record({ visit:{ ...visit, id:'b'.repeat(32) }, event:'landing_view' });
+  setNow('2026-12-02T21:00:00.000Z');
+  await funnel.record({ visit:{ ...visit, id:'c'.repeat(32) }, event:'landing_view' });
+  const range = await funnel.report({ from:'2026-12-01', to:'2026-12-02' });
+  assert.equal(range.total.visits, 2);
+  assert.equal(range.from, '2026-12-01');
+  assert.equal(range.to, '2026-12-02');
+  assert.equal(range.mature.visits, 0);
+  assert.equal((await funnel.report({ from:'2026-12-03', to:'2026-12-03' })).total.visits, 1);
+  for (const invalid of [0, 90, '31', null, {}, { from:'2026-02-30', to:'2026-12-01' },
+    { from:'2026-12-02', to:'2026-12-01' }, { from:'2026-12-01', to:'2027-01-01' },
+    { from:['2026-12-01'], to:'2026-12-01' }]) {
+    await assert.rejects(funnel.report(invalid), { code:'INVALID_FUNNEL_PERIOD' });
+  }
+});
+
 test('no URL, token or raw contact is accepted in a campaign field', async t => {
   const { funnel, query } = await fixture(t);
   await funnel.record({ event:'landing_view', visit:{ ...visit, campaign:{
@@ -133,4 +251,50 @@ test('storage failure, privacy settings and analytics failures never block a pla
     assert.equal(b.calls.length,mode==='offline'?2:0);
     if (mode === 'disabled') assert.doesNotMatch(link.href,/utm/);
   }
+});
+
+test('admin funnel controls request all history and validated custom dates', async () => {
+  const b = browser(() => new Response(JSON.stringify({ total:{ visits:0 }, mature:{ visits:0 }, devices:[], campaigns:[], placements:[] })));
+  b.clock.now = Date.parse('2026-12-24T21:30:00Z');
+  const panel = b.element('demo-funnel');
+  panel.open = true;
+  panel.hidden = false;
+  const select = b.element('period');
+  const from = b.element('from');
+  const to = b.element('to');
+  const dates = b.element('dates');
+  const status = b.element('status');
+  const refresh = b.element('refresh');
+  const report = b.element('report');
+  const selectors = new Map([['select',select],['#demo-funnel-from',from],['#demo-funnel-to',to],
+    ['.funnel-dates',dates],['[role=status]',status],['button',refresh],['.funnel-report',report]]);
+  panel.querySelector = selector => selectors.get(selector);
+  select.value = '30';
+  b.load('frontend/js/admin-demo-funnel.js');
+  panel.emit('toggle');
+  await flush();
+  assert.match(b.calls.at(-1).url, /days=30$/);
+  select.value = 'all';
+  select.emit('change');
+  await flush();
+  assert.match(b.calls.at(-1).url, /days=all$/);
+  assert.equal(dates.hidden, true);
+  select.value = 'custom';
+  select.emit('change');
+  await flush();
+  assert.equal(dates.hidden, false);
+  assert.equal(to.value, '2026-12-25');
+  assert.equal(from.value, '2026-11-26');
+  assert.match(b.calls.at(-1).url, /from=2026-11-26&to=2026-12-25$/);
+  from.value = '2026-12-27';
+  const count = b.calls.length;
+  from.emit('change');
+  await flush();
+  assert.equal(b.calls.length, count);
+  assert.match(status.textContent, /корректный диапазон/);
+  from.value = '2026-11-01';
+  to.value = '2026-11-30';
+  refresh.emit('click');
+  await flush();
+  assert.match(b.calls.at(-1).url, /from=2026-11-01&to=2026-11-30$/);
 });
