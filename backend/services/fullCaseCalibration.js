@@ -1,6 +1,6 @@
 'use strict';
 
-const {createYandexGrader}=require('./yandexGrading');
+const {createBorrowedAwareGrader}=require('./borrowedTimeProvider');
 const {supplementGrade}=require('./fullCaseEvidence');
 const normal=value=>String(value||'').toLocaleLowerCase('ru').replace(/ё/g,'е');
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
@@ -9,7 +9,7 @@ function caseKind(title,count){
   if(normal(title)==='ставка на молчание'&&[11,12].includes(count))return 'stavka';
   return null;
 }
-function createFullCaseCalibration({query,grader=createYandexGrader(),candidateGrader,now=Date.now}){
+function createFullCaseCalibration({query,grader=createBorrowedAwareGrader(),candidateGrader,now=Date.now}){
   let started=[];
   return async function calibrate(roomId,sample){
     if(!Number.isSafeInteger(roomId)||roomId<1)fail(400,'Некорректный контрольный пример.');

@@ -1,7 +1,7 @@
 'use strict';
 const LEGACY_VERSION='borrowed-time-2026-10-21-v5';
 const VERSION='borrowed-time-2026-12-24-v6';
-const DEFAULT_ROLLOUT_AT='2026-12-24T09:35:00Z';
+const DEFAULT_ROLLOUT_AT='2026-12-24T09:45:00Z';
 
 function timestamp(value) {
   if(value instanceof Date)return value.getTime();
@@ -85,4 +85,19 @@ function supplementDebtContext(questions,answers,grades){
   else if(entry.matched.includes('loan'))comment.push('Заём и проблема выплат также подтверждены.');
   return grades.map(g=>g===entry?{...g,matched:[...matched],grade,comment:comment.join(' '),needs_review:false,review_reason:''}:g);
 }
-module.exports={VERSION,LEGACY_VERSION,DEFAULT_ROLLOUT_AT,versionForRoom,directPawnshopPlace,exactPawnshopGrade,adaptRule,supplementDebtContext};
+
+function partialPawnshopAlternatives(question,answer,matched) {
+  const rule=question?.ai_rule;
+  if(rule?.version!==VERSION||!Array.isArray(rule.items)||!matched.includes('pawnshop'))return null;
+  const items=new Map(rule.items.map(i=>[i.id,i.points]));
+  if(items.size!==3||items.get('pawnshop')!==1||items.get('place')!==3||items.get('current')!==1)return null;
+  const clean=String(answer??'').toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/[«»„“”"']/gu,'').replace(/[‐‑‒–—−]/gu,'-').replace(/\s+/gu,' ').trim();
+  const known='(до зарплаты|золотой век|золотом веке|юв\\s*-?\\s*75|янтарь|янтаре|алмаз-инвест|алмазе-инвесте)';
+  const alternatives=new RegExp('^(?:сейчас|на данный момент|в настоящее время)\\s+(?:в\\s+ломбарде\\s+|в\\s+)?(?:то\\s+ли\\s+)?'+known+'\\s*(?:[,;]\\s*)?(?:или|либо|то\\s+ли)\\s+(?:в\\s+)?'+known+'[.!]?$','u');
+  const pair=clean.match(alternatives);
+  if(!pair)return null;
+  const place=s=>/^(?:до зарплаты|золот|юв)/u.test(s)?'se75':s.startsWith('янтар')?'amber':'almaz';
+  if(place(pair[1])===place(pair[2]))return null;
+  return {question_id:Number(question.id),matched:['pawnshop','current'],grade:2,comment:'Верно установлено, что часы сейчас в ломбарде, но конкретное место не определено.',needs_review:false,review_reason:''};
+}
+module.exports={VERSION,LEGACY_VERSION,DEFAULT_ROLLOUT_AT,versionForRoom,directPawnshopPlace,exactPawnshopGrade,adaptRule,supplementDebtContext,partialPawnshopAlternatives};

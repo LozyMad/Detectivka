@@ -432,7 +432,7 @@ for(const [title,roomCreated,preserveLegacy,expected] of [
 
 test('AI recovery keeps pre-rollout room on v5 and freezes missing rules for a post-rollout room as v6',async t=>{
   const {LATEST_VERSION}=require('../backend/services/borrowedTimeGrading');
-  for(const [roomCreated,expected] of [['2026-12-24T09:34:59Z',VERSION],['2026-12-24T09:35:01Z',LATEST_VERSION]]){
+  for(const [roomCreated,expected] of [['2026-12-24T09:44:59Z',VERSION],['2026-12-24T09:45:01Z',LATEST_VERSION]]){
     let sent;
     const f=await fixture(t,{adminDuration:5400,roomCreated,grade:async payload=>{sent=payload;return {grades:fullGrades(payload.questions),usage:{}};}});
     await withoutAiRules(f);await f.finish();

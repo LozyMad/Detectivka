@@ -5,13 +5,15 @@ const {rules,VERSION,freezeRubric,LATEST_VERSION,versionForRoom}=require('../bac
 const {directPawnshopPlace,exactPawnshopGrade}=require('../backend/services/borrowedTimeV6');
 const {freezeScenarioRubric}=require('../backend/services/scenarioAiGrading');
 const {validateGrades,buildInstructions,GradingError}=require('../backend/services/yandexGrading');
+const {validateBorrowedV6Grades,instructionsForBorrowedV6}=require('../backend/services/borrowedTimeProvider');
 
 const raw=rules.map((r,i)=>({id:i+1,question_text:r.aliases[0],criteria:''}));
 const v5=freezeRubric(raw),v6=freezeRubric(raw,{version:LATEST_VERSION});
 const entry=(q,matched=[],grade=0)=>({question_id:q.id,matched,grade,comment:'Оценка',needs_review:false,review_reason:''});
 function score(qs,index,value,matched=[],grade=0){
   const q=qs[index];
-  return validateGrades({grades:[entry(q,matched,grade)]},[q],[{question_id:q.id,answer_text:value}])[0];
+  const validate=q.ai_rule.version===LATEST_VERSION?validateBorrowedV6Grades:validateGrades;
+  return validate({grades:[entry(q,matched,grade)]},[q],[{question_id:q.id,answer_text:value}])[0];
 }
 test('v5 remains default and both versions retain 7 x 5 weights, independent copies',()=>{
   assert.equal(v5.length,7);assert.equal(v6.length,7);
@@ -56,7 +58,7 @@ test('no exact award for negatives, past statements, alternatives, guesses or un
   assert.equal(exactPawnshopGrade(v6[0],'ЮВ-75'),null);
 });
 test('v6 enables linked context and preserves older rubric and narrow/broad Q6',()=>{
-  const old=buildInstructions(v5),modern=buildInstructions(v6);
+  const old=buildInstructions(v5),modern=instructionsForBorrowedV6(v6);
   assert.match(old,/Не переноси факты между ответами разных вопросов/);
   assert.doesNotMatch(modern,/Не переноси факты между ответами разных вопросов/);
   assert.match(modern,/Нерелевантный, пустой, прямо противоречивый/);
@@ -86,9 +88,10 @@ test('Q2 context correction requires own relevant matched facts AND verified rol
     const vectors=qs.map(q=>q.id===2?sample.ownMatched:q.id===3?sample.lenderMatched:q.id===6?sample.visitMatched:[]);
     const rows=qs.map((q,i)=>entry(q,vectors[i],vectors[i].reduce((n,k)=>n+q.ai_rule.items.find(x=>x.id===k).points,0)));
     const answers=qs.map(q=>({question_id:q.id,answer_text:q.id===2?sample.own:q.id===3?sample.lender:q.id===6?sample.visit:''}));
-    const graded=validateGrades({grades:rows},qs,answers);
+    const validate=qs[0].ai_rule.version===LATEST_VERSION?validateBorrowedV6Grades:validateGrades;
+    const graded=validate({grades:rows},qs,answers);
     // Revalidation must not duplicate or alter awards.
-    assert.deepEqual(validateGrades({grades:graded},qs,answers),graded);
+    assert.deepEqual(validate({grades:graded},qs,answers),graded);
     return graded.find(g=>g.question_id===2);
   }
   assert.equal(grade(v5).grade,3);
@@ -107,4 +110,92 @@ test('Q2 context correction requires own relevant matched facts AND verified rol
   assert.equal(grade(v6,{visit:'В Поршне просили отсрочку, потому что Марек пропустил платёж по аренде.'}).grade,4);
   assert.equal(grade(v6,{visit:'В Поршне Марек просрочил очередной платёж.',visitMatched:[]}).grade,4);
   assert.equal(grade(v6,{visit:'Хованец говорил, что Марек не внёс платёж по долгу.'}).grade,5);
+});
+
+test('provider wrapper dispatches only frozen v6 and keeps legacy/provider configuration',async()=>{
+  const {createBorrowedAwareGrader}=require('../backend/services/borrowedTimeProvider');
+  const config={enabled:true,apiKey:'synthetic-key',folder:'test-folder',modelUri:'gpt://example/test-model'};
+  let legacyCalls=0,networkCalls=0;
+  const ordinary={config,grade:async()=>{legacyCalls++;return {legacy:true}}};
+  const answers=v6.map(q=>({question_id:q.id,answer_text:q.id===5?'В ломбарде «До зарплаты».':''}));
+  const wrapped=createBorrowedAwareGrader({ordinary,fetchImpl:async(_url,request)=>{
+    networkCalls++;
+    const sent=JSON.parse(request.body);
+    assert.equal(sent.model,config.modelUri);
+    assert.match(sent.instructions,/правило контекста v6/i);
+    assert.match(sent.instructions,/До зарплаты/);
+    const raw={grades:v6.map(q=>entry(q,[],0))};
+    const payload={status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(raw)}]}]};
+    return new Response(JSON.stringify(payload),{status:200,headers:{'Content-Type':'application/json'}});
+  }});
+  assert.equal(wrapped.config,config);
+  assert.deepEqual(await wrapped.grade({questions:v5,answers}),{legacy:true});
+  assert.deepEqual(await wrapped.grade({questions:v5.slice(0,5),answers}),{legacy:true});
+  const result=await wrapped.grade({questions:v6,answers});
+  assert.equal(result.grades.find(g=>g.question_id===5).grade,5);
+  assert.equal(result.grades.filter(g=>g.grade===0).length,6);
+  assert.equal(legacyCalls,2);
+  assert.equal(networkCalls,1);
+});
+test('wrapper keeps invalid provider criterion errors and fixes valid matched sum for frozen v6 only',async()=>{
+  const {createBorrowedAwareGrader}=require('../backend/services/borrowedTimeProvider');
+  const config={enabled:true,apiKey:'synthetic-key',folder:'test-folder',modelUri:'gpt://example/test-model'};
+  const answers=v6.map(q=>({question_id:q.id,answer_text:q.id===3?'Хованец дал, Томаш поручился':''}));
+  function provider(invalid){return createBorrowedAwareGrader({config,fetchImpl:async()=>{
+    const raw={grades:v6.map(q=>q.id===3?entry(q,invalid?['bad']:['lender','guarantor'],3):entry(q,[],0))};
+    return new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(raw)}]}]}),{status:200});
+  }})}
+  assert.equal((await provider(false).grade({questions:v6,answers})).grades.find(g=>g.question_id===3).grade,5);
+  await assert.rejects(provider(true).grade({questions:v6,answers}),{code:'AI_INVALID_CRITERION'});
+});
+
+test('v6 wrapper can publish validated grades through both queues and calibration without changing legacy transport',async t=>{
+  const sqlite3=require('../backend/node_modules/sqlite3');
+  const {createAiReviewJobs}=require('../backend/services/aiReviewJobs');
+  const {createFullCaseCalibration}=require('../backend/services/fullCaseCalibration');
+  const {createBorrowedAwareGrader}=require('../backend/services/borrowedTimeProvider');
+  const db=new sqlite3.Database(':memory:');
+  t.after(()=>db.close());
+  const query=(sql,params=[])=>new Promise((resolve,reject)=>db.all(sql,params,(err,rows)=>err?reject(err):resolve({rows})));
+  const transaction=async work=>{await query('BEGIN');try{const result=await work(query);await query('COMMIT');return result;}catch(e){await query('ROLLBACK');throw e}};
+  await query('CREATE TABLE rooms (id INTEGER PRIMARY KEY,name TEXT)');
+  await query("INSERT INTO rooms VALUES (1,'QA shared'),(2,'QA individual')");
+  await query('CREATE TABLE player_room_scoring (room_id INTEGER PRIMARY KEY,revision INTEGER,review_status TEXT)');
+  await query("INSERT INTO player_room_scoring VALUES (1,0,'pending_review')");
+  await query('CREATE TABLE player_individual_ai_checks (id INTEGER PRIMARY KEY,room_id INTEGER,revision INTEGER,review_status TEXT)');
+  await query("INSERT INTO player_individual_ai_checks VALUES (11,2,0,'pending_review')");
+  const config={enabled:true,apiKey:'synthetic-key',folder:'test-folder',modelUri:'gpt://example/test-model'};
+  const answers=v6.map(q=>({question_id:q.id,answer_text:q.id===5?'До зарплаты':''}));
+  const gradeMock=createBorrowedAwareGrader({config,fetchImpl:async()=>{
+    return new Response(JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({grades:v6.map(q=>entry(q,[],0))})}]}]}),{status:200});
+  }});
+  for(const [individual,key] of [[false,1],[true,11]]){
+    const jobs=createAiReviewJobs({query,transaction,individual,grader:gradeMock,applyResult:async(_q,job,result)=>{
+      const payload=JSON.parse(job.payload);
+      const grades=validateGrades(result,payload.questions,payload.answers);
+      assert.equal(grades.find(g=>g.question_id===5).grade,5);
+      assert.equal(grades.reduce((sum,g)=>sum+g.grade,0),5);
+      return 'completed';
+    }});
+    await jobs.init();await jobs.enqueue(query,key,0,v6,answers);await jobs.tick();
+    const row=(await query('SELECT status,result FROM '+(individual?'player_individual_ai_jobs':'player_ai_reviews'))).rows[0];
+    assert.equal(row.status,'completed');
+    assert.equal(JSON.parse(row.result).grades.find(x=>x.question_id===5).grade,5);
+  }
+  const calibrate=createFullCaseCalibration({query:async()=>({rows:[{questions:JSON.stringify(v6),title:'Время взаймы'}]}),grader:gradeMock});
+  const result=await calibrate(123,{label:'Синтетика',index:4,expected:5,answers:answers.map(a=>a.answer_text)});
+  assert.equal(result.before.points,5);assert.equal(result.after.points,5);assert.equal(result.rubric,LATEST_VERSION);
+});
+
+test('current pawnshop alternatives preserve only two independent facts, not exact place',()=>{
+  const q=v6[4];
+  for(const answer of ['Сейчас в ломбарде Янтарь или Золотой Век.','На данный момент в Янтаре либо До зарплаты.','Сейчас то ли Янтарь, то ли ЮВ-75.']){
+    assert.equal(score(v6,4,answer,['pawnshop'],1).grade,2,answer);
+    assert.deepEqual(score(v6,4,answer,['pawnshop','place','current'],5).matched,['pawnshop','current']);
+    assert.equal(score(v5,4,answer,['pawnshop'],1).grade,1,answer);
+  }
+  for(const answer of ['Раньше в ломбарде Янтарь или Золотой Век.','Сейчас не в Янтаре или Золотом Веке.','Сейчас в Янтаре или Золотом Веке, но там их нет.','В Янтаре или Золотом Веке.','Сейчас в Янтаре или в неизвестной квартире.']){
+    assert.equal(score(v6,4,answer,['pawnshop'],1).grade,1,answer);
+  }
+  assert.equal(score(v6,4,'Сейчас Янтарь или Золотой Век.',[],0).grade,0);
 });

@@ -26,7 +26,7 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
   const calibrateFullCase=createFullCaseCalibration({query});
   let finalize=async()=>{};
   const windowAi=createWindowCaseCalibration({query,transaction,aiGrader});
-  const teamGrader=aiGrader||require('./windowCaseProvider').createWindowAwareGrader();
+  const teamGrader=aiGrader||require('./borrowedTimeProvider').createBorrowedAwareGrader({ordinary:require('./windowCaseProvider').createWindowAwareGrader()});
   const aiReviews=require('./aiReviewJobs').createAiReviewJobs({query,transaction,applyResult:applyAiResult,settleExpired:settleAiRooms,grader:teamGrader});
   const individualReviews = require('./individualAiReviews').createIndividualAiReviews({query, transaction, roomSync, postgres, grader: aiGrader});
   async function settleAiRooms(){
