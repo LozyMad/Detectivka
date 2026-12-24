@@ -23,7 +23,13 @@ test('v5 remains default and both versions retain 7 x 5 weights, independent cop
     assert.equal(v6[i].ai_rule.items.reduce((s,x)=>s+x.points,0),5);
   }
   assert.doesNotMatch(v5[4].ai_rule.answer,/До зарплаты/);
-  assert.match(v6[4].ai_rule.answer,/До зарплаты/);
+  assert.doesNotMatch(v6[4].ai_rule.answer,/До зарплаты/);
+  assert.match(v6[4].ai_rule.answer,/Золотой Век/);
+  assert.match(v6[4].ai_rule.answer,/ЮВ-75/);
+  assert.match(v6[4].ai_rule.items.find(x=>x.id==='place').text,/До зарплаты/);
+  assert.match(v6[4].ai_rule.note,/До зарплаты/);
+  assert.match(instructionsForBorrowedV6(v6),/До зарплаты/);
+  assert.doesNotMatch(instructionsForBorrowedV6(v6),/в адресной книге — «До зарплаты»/);
   assert.equal(freezeRubric(raw,{version:'not-a-version'}),null);
 });
 test('rollout timestamp defaults to scheduled UTC and is not applied to historical or missing rooms',()=>{
