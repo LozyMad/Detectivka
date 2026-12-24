@@ -23,12 +23,13 @@ function createPlayerScoring({query:rawQuery,transaction:rawTransaction,roomSync
   const one=async(q,sql,params=[]) => (await q(sql,params)).rows[0];
   const chief=admin=>admin?.is_admin&&admin.admin_level==='super_admin';
   const staff=admin=>{if(!admin?.is_admin)fail(403,'Нужны права организатора');};
-  const calibrateFullCase=createFullCaseCalibration({query});
+  const borrowedGrader=aiGrader||require('./borrowedTimeProvider').createBorrowedAwareGrader();
+  const calibrateFullCase=createFullCaseCalibration({query,grader:borrowedGrader});
   let finalize=async()=>{};
   const windowAi=createWindowCaseCalibration({query,transaction,aiGrader});
   const teamGrader=aiGrader||require('./borrowedTimeProvider').createBorrowedAwareGrader({ordinary:require('./windowCaseProvider').createWindowAwareGrader()});
   const aiReviews=require('./aiReviewJobs').createAiReviewJobs({query,transaction,applyResult:applyAiResult,settleExpired:settleAiRooms,grader:teamGrader});
-  const individualReviews = require('./individualAiReviews').createIndividualAiReviews({query, transaction, roomSync, postgres, grader: aiGrader});
+  const individualReviews = require('./individualAiReviews').createIndividualAiReviews({query, transaction, roomSync, postgres, grader:borrowedGrader});
   async function settleAiRooms(){
     const rows=(await query("SELECT f.room_id,f.questions FROM player_room_scoring f JOIN rooms r ON r.id=f.room_id WHERE f.trips IS NULL AND f.questions LIKE $2 AND r.is_test=FALSE AND r.game_start_time IS NOT NULL AND (r.state='finished' OR (r.state='running' AND r.game_end_time<=$1)) ORDER BY f.room_id LIMIT 50",[now(),'%"ai_rule":%'])).rows;
     for(const row of rows){if(!JSON.parse(row.questions).every(q=>q.ai_rule))continue;const room=await roomSync(row.room_id);if(room?.state==='finished')await finalize(row.room_id);}

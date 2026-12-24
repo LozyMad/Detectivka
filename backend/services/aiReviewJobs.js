@@ -1,9 +1,9 @@
 'use strict';
 
 const {randomUUID} = require('node:crypto');
-const {createBorrowedAwareGrader} = require('./borrowedTimeProvider');
+const {createYandexGrader} = require('./yandexGrading');
 
-function createAiReviewJobs({query, transaction, applyResult, settleExpired, grader = createBorrowedAwareGrader(), clock = Date.now, individual = false}) {
+function createAiReviewJobs({query, transaction, applyResult, settleExpired, grader = createYandexGrader(), clock = Date.now, individual = false}) {
   const table = individual ? 'player_individual_ai_jobs' : 'player_ai_reviews';
   const key = individual ? 'review_id' : 'room_id';
   const parent = individual ? 'player_individual_ai_checks' : 'player_room_scoring';

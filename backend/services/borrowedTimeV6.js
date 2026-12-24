@@ -1,7 +1,7 @@
 'use strict';
 const LEGACY_VERSION='borrowed-time-2026-10-21-v5';
 const VERSION='borrowed-time-2026-12-24-v6';
-const DEFAULT_ROLLOUT_AT='2026-12-24T09:45:00Z';
+const DEFAULT_ROLLOUT_AT='2026-12-24T09:48:00Z';
 
 function timestamp(value) {
   if(value instanceof Date)return value.getTime();
