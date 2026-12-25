@@ -56,13 +56,14 @@ router.get('/', wrap(async (req, res) => {
   res.json(await Board.list(...context(req)));
 }));
 
-router.post('/notes', wrap(async (req, res) => {
+router.post(['/notes', '/notes/excerpt'], wrap(async (req, res) => {
   const body = req.body || {};
+  const excerpt = req.path === '/notes/excerpt';
   const addressId = positiveId(body.address_id);
   const fields = noteFields(body);
-  if (!addressId || !fields) return res.status(400).json({ error: 'Проверьте адрес, цвет и длину заметки (до 4000 символов)' });
+  if (!addressId || !fields || (excerpt && !fields.comment)) return res.status(400).json({ error: 'Проверьте адрес, цвет и длину заметки (до 4000 символов)' });
   const [roomId, scenarioId] = context(req);
-  const existing = await Board.findByAddress(roomId, scenarioId, addressId);
+  const existing = excerpt ? null : await Board.findByAddress(roomId, scenarioId, addressId);
   if (existing) return res.status(409).json({ error: 'Это место уже на доске', note: existing });
   if (!await hasVisited(req, addressId)) return res.status(403).json({ error: 'Сначала посетите это место в игре' });
   const address = await Address.getById(scenarioId, addressId);
@@ -76,6 +77,11 @@ router.post('/notes', wrap(async (req, res) => {
   }
   const title = names.length ? names.join(' / ') : `Место: район ${address.district}, дом ${address.house_number}`;
   const addressLabel = `Район ${address.district}, дом ${address.house_number}${address.apartment ? `, кв./офис ${address.apartment}` : ''}`;
+  if (excerpt) {
+    const note = await Board.createFreeNote({ room_id: roomId, scenario_id: scenarioId,
+      title, address_label: addressLabel, ...fields });
+    return res.status(201).json({ note });
+  }
   try {
     const note = await Board.createNote({ room_id: roomId, scenario_id: scenarioId, address_id: addressId,
       title, address_label: addressLabel, ...fields });
@@ -156,7 +162,7 @@ router.patch('/notes/:id', wrap(async (req, res) => {
   if (!id || !fields) return res.status(400).json({ error: 'Некорректные данные заметки' });
   const existing = await Board.getNote(...context(req), id);
   if (!existing) return res.status(404).json({ error: 'Стикер не найден' });
-  if (Number(existing.address_id) < 0 && existing.application_number == null) {
+  if (Board.isFreeNote(existing)) {
     const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
     if (!title || title.length > 120) return res.status(400).json({ error: 'Название должно быть от 1 до 120 символов' });
     fields.title = title;

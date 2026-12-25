@@ -10,7 +10,8 @@
                 -webkit-user-select: none !important;
                 user-select: none !important;
             }
-            input, textarea, [contenteditable="true"], [contenteditable="true"] * {
+            input, textarea, [contenteditable="true"], [contenteditable="true"] *,
+            [data-trip-excerpt], [data-trip-excerpt] strong {
                 -webkit-user-select: text !important;
                 user-select: text !important;
             }
@@ -22,7 +23,8 @@
         doc.addEventListener('cut', block, true);
         doc.addEventListener('dragstart', block, true);
         doc.addEventListener('selectstart', (event) => {
-            if (!event.target.closest?.('input, textarea, [contenteditable="true"]')) block(event);
+            const target = event.target.nodeType === 3 ? event.target.parentElement : event.target;
+            if (!target?.closest?.('input, textarea, [contenteditable="true"], [data-trip-excerpt]')) block(event);
         }, true);
         doc.addEventListener('contextmenu', (event) => {
             if (!event.target.closest?.('input, textarea, [contenteditable="true"]')) block(event);

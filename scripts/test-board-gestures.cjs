@@ -38,7 +38,7 @@ async function test() {
   const sandbox = {
     document: { getElementById: element, addEventListener() {}, querySelector: () => null },
     window: { addEventListener(name, callback) { windowEvents.set(name, callback); } }, gameStorage: { getItem: () => 'test' },
-    ResizeObserver: class { observe() {} }, setTimeout: () => 0, clearTimeout() {},
+    ResizeObserver: class { observe() {} disconnect() {} }, setTimeout: () => 0, clearTimeout() {},
     requestAnimationFrame: callback => { frames.set(++frameId, callback); return frameId; },
     cancelAnimationFrame: id => frames.delete(id), alert: () => {},
     confirm: () => { throw new Error('Deleting a thread must not ask for confirmation'); },
@@ -146,13 +146,15 @@ async function test() {
   assert.equal(board.state.notes[0].x, original.x);
   assert.equal(frames.size, 0, 'a second finger cancels the pending drag frame');
   // Pinch anchor is the board point under the initial midpoint (170, 200).
-  const anchorX = (400 + 170 - 20) / .5;
-  const anchorY = (300 + 200 - 100) / .5;
+  const pinchX = 170 - 20 - viewport.clientWidth / 2;
+  const pinchY = 200 - 100 - viewport.clientHeight / 2;
+  const anchorX = (400 + pinchX) / .5;
+  const anchorY = (300 + pinchY) / .5;
   await pointer('pointermove', 1, 70, 200);
   await pointer('pointermove', 2, 270, 200);
   assert.equal(board.state.zoom, 1);
-  assert.equal((viewport.scrollLeft + 170 - 20) / board.state.zoom, anchorX);
-  assert.equal((viewport.scrollTop + 200 - 100) / board.state.zoom, anchorY);
+  assert.equal((viewport.scrollLeft + pinchX) / board.state.zoom, anchorX);
+  assert.equal((viewport.scrollTop + pinchY) / board.state.zoom, anchorY);
   await pointer('pointerup', 2, 270, 200);
   await pointer('pointerup', 1, 70, 200);
   assert.equal(requests.filter(r => r.url.endsWith('/position')).length, 1);
@@ -179,13 +181,12 @@ async function test() {
   assert.ok(board.state.height * .4 >= viewport.offsetHeight);
   // Rotation keeps the board point at the center of a manually positioned view.
   viewport.scrollLeft = 350; viewport.scrollTop = 120;
-  const centeredPoint = [(350 + viewport.offsetWidth / 2) / board.state.zoom,
-    (120 + viewport.offsetHeight / 2) / board.state.zoom];
+  const centeredPoint = [viewport.scrollLeft / board.state.zoom, viewport.scrollTop / board.state.zoom];
   viewport.clientWidth = 800; viewport.clientHeight = 300;
   viewport.offsetWidth = 816; viewport.offsetHeight = 316;
   windowEvents.get('resize')();
-  assert.equal((viewport.scrollLeft + viewport.offsetWidth / 2) / board.state.zoom, centeredPoint[0]);
-  assert.equal((viewport.scrollTop + viewport.offsetHeight / 2) / board.state.zoom, centeredPoint[1]);
+  assert.equal(viewport.scrollLeft / board.state.zoom, centeredPoint[0]);
+  assert.equal(viewport.scrollTop / board.state.zoom, centeredPoint[1]);
   assert.equal(board.state.zoom, .4, 'rotation preserves a manually selected zoom');
   // In overview mode, rotation refits all papers instead of cutting the top/bottom notes off.
   await element('boardZoomReset').emit('click', {});
@@ -194,10 +195,10 @@ async function test() {
   windowEvents.get('resize')();
   paintFrame();
   for (const note of board.state.notes) {
-    assert.ok(note.x * board.state.zoom - viewport.scrollLeft >= 0);
-    assert.ok((note.x + 300) * board.state.zoom - viewport.scrollLeft <= viewport.clientWidth);
-    assert.ok(note.y * board.state.zoom - viewport.scrollTop >= 0);
-    assert.ok((note.y + 300) * board.state.zoom - viewport.scrollTop <= viewport.clientHeight);
+    const left = note.x * board.state.zoom - viewport.scrollLeft + viewport.offsetWidth / 2;
+    const top = note.y * board.state.zoom - viewport.scrollTop + viewport.offsetHeight / 2;
+    assert.ok(left >= 0 && left + 300 * board.state.zoom <= viewport.clientWidth);
+    assert.ok(top >= 0 && top + 300 * board.state.zoom <= viewport.clientHeight);
   }
   // Resume the gesture checks at the same manually chosen scale.
   for (let i = 0; i < 4; i++) await element('boardZoomOut').emit('click', {});

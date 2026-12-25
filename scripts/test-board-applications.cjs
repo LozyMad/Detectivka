@@ -53,6 +53,28 @@ async function fixture(t) {
 }
 const source = { address_id: 50, number: 4, comment: '', color: 'blue' };
 
+test('trip excerpts keep the visited place on separate cards, even when it is already pinned', async t => {
+  const { request } = await fixture(t);
+  const excerpt = { address_id: 50, color: 'yellow', comment: 'Первая реплика.\nВторая реплика.' };
+  const path = '/notes/excerpt';
+  assert.equal((await request(path, { ...excerpt, address_id: 51 })).status, 403);
+  assert.equal((await request(path, { ...excerpt, comment: '  ' })).status, 400);
+  assert.equal((await request(path, { ...excerpt, comment: 'а'.repeat(4001) })).status, 400);
+  const results = await Promise.all([request(path, excerpt), request(path, { ...excerpt, comment: 'Ещё одна реплика' })]);
+  assert.deepEqual(results.map(response => response.status), [201, 201]);
+  const { note } = await results[0].json();
+  assert.equal(note.title, 'Ломбард «Серебро-Инвест»');
+  assert.equal(note.address_label, 'Район Ц, дом 50');
+  assert.equal(note.comment, excerpt.comment);
+  const edit = await request('/notes/' + note.id, { ...excerpt, title: 'Другое место', color: 'blue' }, 'PATCH');
+  assert.equal((await edit.json()).note.title, note.title);
+  const { notes } = await (await request('', null, 'GET', 16)).json();
+  assert.equal(notes.length, 3);
+  assert.equal(notes[0].address_id, 50);
+  assert.equal(new Set(notes.map(item => item.address_id)).size, 3);
+  assert.equal((await (await request('', null, 'GET', 17)).json()).notes.length, 0);
+});
+
 test('material resize persists, stays scoped to room and scenario and survives editing and moving', async t => {
   const { request } = await fixture(t);
   const created = await (await request('/notes/application', { ...source, file_id: 'photo.jpg' })).json();

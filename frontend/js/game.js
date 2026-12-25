@@ -9,7 +9,6 @@ let receivedApplications = new Map();
 let scenarioBriefing = null;
 let applicationScenarioId = null;
 const collapsedTripKeys = new Set();
-let freshTripTimer = null;
 let cachedScenarioName = null; // Кэш для имени сценария
 let lastScenarioCheck = 0; // Время последней проверки сценария
 let roomEventSource = null;
@@ -152,7 +151,6 @@ function setupMobileGameLayout() {
     const stats = document.getElementById('playerNavStats');
     const controls = document.getElementById('playerNavControls');
     const timer = document.getElementById('roomTimer');
-    const boardNav = document.getElementById('boardNavHost');
     const boardTimer = document.getElementById('boardTimerHost');
     const boardAccount = document.getElementById('boardAccount');
     const boardMenu = document.getElementById('boardAccountMenu');
@@ -174,9 +172,6 @@ function setupMobileGameLayout() {
     const mobile = window.matchMedia('(max-width: 767.98px)');
     const phone = window.matchMedia('(max-width: 767.98px), (max-width: 950px) and (max-height: 500px)');
     const bottomNavigation = window.matchMedia('(max-width: 1279.98px), (hover: none) and (pointer: coarse)');
-    const desktopBoard = window.matchMedia('(min-width: 768px) and (min-height: 501px), (min-width: 951px)');
-    const landscapeBoard = window.matchMedia('(orientation: landscape) and (max-height: 900px) and (max-width: 1279.98px)');
-    const narrowLandscape = window.matchMedia('(max-width: 740px)');
     const workspaceSize = window.matchMedia('(min-width: 1280px) and (min-height: 501px)');
     const arrange = () => {
         const workspace = isDesktopWorkspace();
@@ -188,17 +183,12 @@ function setupMobileGameLayout() {
         statHome.prepend(stats);
         if (timer && timerHome) timerHome.prepend(timer);
         tabHome.insertBefore(tabs, statHome);
-        const combined = document.body.classList.contains('board-open') && (bottomNavigation.matches || desktopBoard.matches || landscapeBoard.matches) &&
-            !!(controls && timer && boardNav && boardTimer && boardMenu);
-        document.body.classList.toggle('has-bottom-nav', bottomNavigation.matches);
-        document.body.classList.toggle('board-desktop-header', combined);
-        document.body.classList.toggle('board-landscape-header', combined && landscapeBoard.matches);
-        document.body.classList.toggle('board-touch-header', combined && bottomNavigation.matches);
+        const boardOpen = document.body.classList.contains('board-open');
+        const useBottomNav = bottomNavigation.matches || (boardOpen && !workspace);
+        document.body.classList.toggle('has-bottom-nav', useBottomNav);
         if (boardAccount) boardAccount.open = false;
-        if (combined) {
-            if (!bottomNavigation.matches) (workspace && workspaceNav ? workspaceNav : boardNav).append(tabs);
-            // On smaller landscape phones the live timer remains accessible in the account menu.
-            if (!landscapeBoard.matches || !narrowLandscape.matches) boardTimer.append(timer);
+        if (boardOpen && controls && timer && boardTimer && boardMenu) {
+            boardTimer.append(timer);
             boardMenu.append(controls);
             toolbarHome.insertBefore(toolbar, toolbarNext);
         } else if (mobile.matches) {
@@ -219,19 +209,19 @@ function setupMobileGameLayout() {
             else if (!phone.matches && journal.nextElementSibling !== utilities) journal.after(utilities);
         }
         // Keep the original buttons, their listeners and unique IDs across all four views.
-        if (bottomNavigation.matches) bottomNav.append(tabs);
-        else if (workspace && !combined && workspaceNav) workspaceNav.append(tabs);
+        if (useBottomNav) bottomNav.append(tabs);
+        else if (workspace && workspaceNav) workspaceNav.append(tabs);
         syncWorkspaceRail();
         updateBottomNavHeight();
         const navbar = document.getElementById('gameNavbar');
         if (navbar) document.body.style.setProperty('--board-nav-height', `${navbar.offsetHeight}px`);
     };
     function updateBottomNavHeight() {
-        document.body.style.setProperty('--player-bottom-nav-height', `${bottomNavigation.matches ? bottomNav.offsetHeight : 0}px`);
+        document.body.style.setProperty('--player-bottom-nav-height', `${bottomNav.offsetHeight}px`);
     }
     arrangePlayerNavigation = arrange;
     arrange();
-    for (const media of [mobile, phone, bottomNavigation, desktopBoard, landscapeBoard, narrowLandscape, workspaceSize]) {
+    for (const media of [mobile, phone, bottomNavigation, workspaceSize]) {
         if (media.addEventListener) media.addEventListener('change', arrange);
         else media.addListener(arrange);
     }
@@ -893,14 +883,12 @@ function updateTripHistory() {
         return;
     }
 
-    let nextFreshExpiry = Infinity;
     const items = matchingTrips.map(trip => {
         const key = tripKey(trip);
         const apps = trip.success && trip.address_id ? (receivedApplications.get(Number(trip.address_id)) || []) : [];
         const collapsed = collapsedTripKeys.has(key);
         const elapsed = Date.now() - tripTimestampMs(trip.timestamp);
         const isFresh = trip.success && elapsed >= 0 && elapsed < 9000;
-        if (isFresh) nextFreshExpiry = Math.min(nextFreshExpiry, 9000 - elapsed);
         return `
         <article class="trip-item ${trip.success ? 'success' : 'failure'} ${collapsed ? 'is-collapsed' : ''} ${isFresh ? 'is-fresh' : ''}" ${isFresh ? `style="animation-delay:-${Math.max(0, elapsed)}ms"` : ''}>
             <i class="far fa-building trip-icon" aria-hidden="true"></i>
@@ -919,7 +907,7 @@ function updateTripHistory() {
                 }
             </div>
             <div class="trip-description" aria-hidden="${collapsed}" ${collapsed ? 'inert' : ''}><div class="trip-description-inner">${trip.success
-                ? `<div class="trip-description-text">${renderScenarioText(trip.description || '', trip.address_id)}</div>`
+                ? `<div class="trip-description-text" ${trip.address_id && gameStorage.getItem('roomUser') ? `data-trip-excerpt="${Number(trip.address_id)}"` : ''}>${renderScenarioText(trip.description || '', trip.address_id)}</div>`
                 : `<strong>По этому адресу нет информации</strong>`
             }${apps.length
                 ? `<div class="trip-application-links">${apps.map(app =>
@@ -954,8 +942,11 @@ function updateTripHistory() {
             button.setAttribute('aria-label', button.getAttribute('aria-label').replace(/^(Развернуть|Свернуть)/, collapsed ? 'Развернуть' : 'Свернуть'));
         });
     });
-    if (freshTripTimer) clearTimeout(freshTripTimer);
-    if (nextFreshExpiry !== Infinity) freshTripTimer = setTimeout(updateTripHistory, Math.max(100, nextFreshExpiry + 20));
+    // Keep the text nodes intact while the player selects a quote.
+    container.querySelectorAll('.is-fresh').forEach(card => {
+        const remaining = 9000 + parseFloat(card.style.animationDelay);
+        setTimeout(() => card.classList.remove('is-fresh'), remaining + 20);
+    });
     container.querySelectorAll('.trip-choice-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             const id = parseInt(btn.dataset.addressId, 10);
@@ -2251,7 +2242,7 @@ function showInteractiveChoiceModal(choices, description) {
     // Обновляем описание адреса
     const addressDescElement = document.getElementById('addressDescription');
     if (addressDescElement) {
-        addressDescElement.innerHTML = renderScenarioText(description || 'Вы нашли интересное место...', currentAddressId);
+        renderTripDialogue(addressDescElement, description || 'Вы нашли интересное место...');
     }
     
     // Создаем кнопки выборов
@@ -2379,11 +2370,19 @@ async function confirmPlayerChoice() {
         // Показываем ошибку
         document.getElementById('choiceOptions').style.display = 'none';
         document.getElementById('choiceResponse').style.display = 'block';
-        document.getElementById('responseText').textContent = 'Произошла ошибка при обработке вашего выбора.';
+        const response = document.getElementById('responseText');
+        delete response.dataset.tripExcerpt;
+        response.textContent = 'Произошла ошибка при обработке вашего выбора.';
     } finally {
         choiceSubmitInFlight = false;
         document.querySelectorAll('#choiceButtons button').forEach(button => { button.disabled = false; });
     }
+}
+
+function renderTripDialogue(element, text) {
+    element.innerHTML = renderScenarioText(text, currentAddressId);
+    if (currentAddressId && gameStorage.getItem('roomUser')) element.dataset.tripExcerpt = currentAddressId;
+    else delete element.dataset.tripExcerpt;
 }
 
 // Показать результат выбора
@@ -2396,7 +2395,7 @@ function showChoiceResponse(responseText) {
     
     // Показываем результат
     document.getElementById('choiceResponse').style.display = 'block';
-    document.getElementById('responseText').innerHTML = renderScenarioText(responseText, currentAddressId);
+    renderTripDialogue(document.getElementById('responseText'), responseText);
 }
 
 // Открыть выборы из истории поездок
@@ -2468,15 +2467,18 @@ function showExistingChoice(choice, description) {
     currentInteractiveChoices = [];
     document.getElementById('choiceIntroTitle').textContent = 'Выбор сделан';
     // Обновляем описание адреса
-    document.getElementById('addressDescription').innerHTML = renderScenarioText(description || 'Локация найдена', currentAddressId);
+    renderTripDialogue(document.getElementById('addressDescription'), description || 'Локация найдена');
     
     // Скрываем варианты выбора
     document.getElementById('choiceOptions').style.display = 'none';
     
     // Показываем результат
     document.getElementById('choiceResponse').style.display = 'block';
-    document.getElementById('responseText').innerHTML =
-        `<strong>Ваш выбор:</strong> ${renderScenarioText(choice.choice_text, currentAddressId)}\n\n<strong>Результат:</strong> ${renderScenarioText(choice.response_text, currentAddressId)}`;
+    const response = document.getElementById('responseText');
+    delete response.dataset.tripExcerpt;
+    const source = gameStorage.getItem('roomUser') ? `data-trip-excerpt="${Number(currentAddressId)}"` : '';
+    response.innerHTML =
+        `<strong>Ваш выбор:</strong> ${renderScenarioText(choice.choice_text, currentAddressId)}\n\n<strong>Результат:</strong> <span ${source}>${renderScenarioText(choice.response_text, currentAddressId)}</span>`;
     
     // Показываем модальное окно
     const modal = new bootstrap.Modal(document.getElementById('choiceModal'));

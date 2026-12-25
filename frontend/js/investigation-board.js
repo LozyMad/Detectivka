@@ -17,8 +17,15 @@
   let lastApplicationTap = null;
   let viewportSize = null;
   let resizeFitFrame = null;
+  const commentObserver = new ResizeObserver(entries => {
+    for (const { target, contentRect } of entries) {
+      if (!contentRect.height) continue;
+      const lineHeight = parseFloat(getComputedStyle(target.firstElementChild).lineHeight);
+      const lines = Math.floor(contentRect.height / lineHeight);
+      target.style.setProperty('--note-lines', Math.max(1, lines));
+    }
+  });
   const pendingPositions = new Map();
-  const defaultHint = 'Выберите два стикера, чтобы создать или убрать нить.';
   const threadSegments = new Map();
   const $ = id => document.getElementById(id);
   const noteById = id => state.notes.find(note => Number(note.id) === Number(id));
@@ -76,31 +83,28 @@
 
   function updateDimensions() {
     const viewport = $('boardViewport');
-    // Include scrollbar space so zooming them away cannot expose an untextured strip.
+    // Reserve half a viewport around the board so even a corner can be centred.
     const viewportWidth = viewport.offsetWidth || viewport.clientWidth;
     const viewportHeight = viewport.offsetHeight || viewport.clientHeight;
     state.width = Math.max(2400, Math.ceil(viewportWidth / state.zoom) + 1,
       ...state.notes.map(note => Number(note.x) + noteWidth(note) + 150));
     state.height = Math.max(1600, Math.ceil(viewportHeight / state.zoom) + 1,
       ...state.notes.map(note => Number(note.y) + noteHeight(note) + 120));
-    $('boardCanvas').style.width = `${state.width * state.zoom}px`;
-    $('boardCanvas').style.height = `${state.height * state.zoom}px`;
+    const shell = $('boardScaleShell');
+    shell.style.width = `${state.width * state.zoom + viewportWidth}px`;
+    shell.style.height = `${state.height * state.zoom + viewportHeight}px`;
+    shell.style.padding = `${viewportHeight / 2}px ${viewportWidth / 2}px`;
     // Render at screen size: iPad Safari can ignore CSS zoom for explicitly styled text.
     // No scaled compositing layer is needed, so small text and cork remain sharp.
-    $('boardCanvas').style.setProperty('--board-zoom', state.zoom);
+    shell.style.setProperty('--board-zoom', state.zoom);
     $('boardCanvas').style.setProperty('--board-title-size', `${Math.min(20, Math.max(18, 10 / state.zoom)) * state.zoom}px`);
     $('boardCanvas').style.setProperty('--board-comment-size', `${Math.min(15, Math.max(14, 9 / state.zoom)) * state.zoom}px`);
-    $('boardScaleShell').style.width = `${state.width * state.zoom}px`;
-    $('boardScaleShell').style.height = `${state.height * state.zoom}px`;
     $('boardZoomLabel').textContent = `${Math.round(state.zoom * 100)}%`;
     // Keep the same board point in view when tablet rotation or the toolbar changes its size.
     // Ignore the hidden tab: a zero-sized viewport must not replace its previous geometry.
     if (viewportWidth && viewportHeight) {
       const resized = viewportSize && (viewportSize.width !== viewportWidth || viewportSize.height !== viewportHeight);
-      if (viewportSize) {
-        viewport.scrollLeft += (viewportSize.width - viewportWidth) / 2;
-        viewport.scrollTop += (viewportSize.height - viewportHeight) / 2;
-      }
+      // With the padding, the scroll offset is the centre of the visible board.
       viewportSize = { width: viewportWidth, height: viewportHeight };
       // An overview still shows every note after rotation; a manually zoomed view keeps its center.
       if (resized && state.fitView && resizeFitFrame === null) {
@@ -115,6 +119,7 @@
   const scaledLength = value => `calc(${Number(value)}px * var(--board-zoom, 1))`;
 
   function renderNotes() {
+    commentObserver.disconnect();
     if (!state.notes.length) {
       window.boardApplicationPreviews?.render([]);
       $('boardNotes').innerHTML = '<div class="board-empty">Доска пока пуста.<br>Создайте стикер, прикрепите место или приложение из игры.</div>';
@@ -124,7 +129,8 @@
       const tilt = noteTilt(note.id);
       const title = `<strong class="board-note-title">${escape(note.title)}</strong>`;
       const address = note.address_label ? `<small class="board-note-address">${escape(note.address_label)}</small>` : '';
-      const comment = `<span class="board-note-comment">${escape(note.comment || (isApplication(note) ? 'Без комментария' : 'Без заметки'))}</span>`;
+      const text = `<span class="board-note-comment">${escape(note.comment || (isApplication(note) ? 'Без комментария' : 'Без заметки'))}</span>`;
+      const comment = isApplication(note) ? text : `<span class="board-note-text">${text}</span>`;
       return `<article class="investigation-note ${isApplication(note) ? 'board-application' : ''} ${note.application_file_id ? 'board-file' : ''} ${note.application_file_id && note.width ? 'is-resized' : ''} ${state.pendingLink === Number(note.id) ? 'is-connecting' : ''}"
         data-id="${Number(note.id)}" data-color="${paperColor(note.color)}" data-file-type="${escape(note.application_file_type || '')}" tabindex="0" role="button"
         aria-label="${isApplication(note) ? 'Выбрать приложение:' : 'Выбрать стикер:'} ${escape(note.title)}" aria-pressed="${state.pendingLink === Number(note.id)}"
@@ -139,6 +145,9 @@
           ${note.application_file_id ? '<button type="button" class="board-note-resize" aria-label="Изменить размер материала" title="Потяните, чтобы изменить размер материала">◢</button>' : ''}
         </article>`;
     }).join('');
+    for (const comment of $('boardNotes').querySelectorAll('.board-note-text')) {
+      commentObserver.observe(comment);
+    }
     window.boardApplicationPreviews?.render(state.notes);
   }
 
@@ -303,8 +312,8 @@
       ? (Math.min(...state.notes.map(n => Number(n.x))) + Math.max(...state.notes.map(n => Number(n.x) + noteWidth(n)))) / 2 : state.width / 2;
     const y = note ? Number(note.y) + noteHeight(note) / 2 : state.notes.length
       ? (Math.min(...state.notes.map(n => Number(n.y))) + Math.max(...state.notes.map(n => Number(n.y) + noteHeight(n)))) / 2 : state.height / 2;
-    viewport.scrollLeft = x * state.zoom - viewport.clientWidth / 2;
-    viewport.scrollTop = y * state.zoom - viewport.clientHeight / 2;
+    viewport.scrollLeft = x * state.zoom;
+    viewport.scrollTop = y * state.zoom;
   }
 
   function fitNotes() {
@@ -344,7 +353,7 @@
   function openDialog({ note = null, trip = null, free = false }) {
     state.editing = note;
     state.trip = trip;
-    state.free = free || !!note && Number(note.address_id) < 0 && !isApplication(note);
+    state.free = free || !!note && Number(note.address_id) < 0 && !isApplication(note) && !note.address_label;
     const title = note?.title || (trip?.locationNames || []).filter(Boolean).join(' / ') ||
       (trip ? `Место: район ${trip.district}, дом ${trip.houseNumber}` : '');
     const address = note?.address_label || (trip ? `Район ${trip.district}, дом ${trip.houseNumber}${trip.apartment ? `, кв./офис ${trip.apartment}` : ''}` : '');
@@ -374,6 +383,15 @@
     state.editing = null;
     state.trip = null;
     state.free = false;
+  }
+
+  async function addExcerpt(addressId, comment) {
+    state.revision++;
+    const { note } = await request('/notes/excerpt', { method: 'POST',
+      body: JSON.stringify({ address_id: addressId, comment, color: 'yellow' }) });
+    state.revision++;
+    if (!noteById(note.id)) state.notes.push(note);
+    render();
   }
 
   async function openFromTrip(trip) {
@@ -520,14 +538,12 @@
     } catch (error) { status(error.message); }
     state.pendingLink = null;
     state.connecting = false;
-    $('boardHint').textContent = defaultHint;
     renderNotes();
   }
 
   function clearSelection() {
     if (state.connecting) return;
     state.pendingLink = null;
-    $('boardHint').textContent = defaultHint;
     status('');
     renderNotes();
   }
@@ -537,8 +553,7 @@
     if (state.pendingLink === id) { clearSelection(); return; }
     if (state.pendingLink) { connect(id); return; }
     state.pendingLink = id;
-    $('boardHint').textContent = 'Нажмите на второй стикер: нить появится или удалится. Повторное нажатие или Esc снимает выделение.';
-    status('Выберите второй стикер, чтобы создать или убрать нить', true);
+    status('Выберите второй стикер, чтобы создать или убрать нить. Нажмите на первый ещё раз, чтобы отменить.', true);
     renderNotes();
   }
 
@@ -570,8 +585,8 @@
     state.zoom = Math.max(.4, Math.min(2.5, Math.round(next * 100) / 100));
     if (state.zoom === old) return;
     const bounds = viewport.getBoundingClientRect();
-    const px = pointer ? pointer.clientX - bounds.left - viewport.clientLeft : viewport.clientWidth / 2;
-    const py = pointer ? pointer.clientY - bounds.top - viewport.clientTop : viewport.clientHeight / 2;
+    const px = pointer ? pointer.clientX - bounds.left - viewport.clientLeft - viewport.clientWidth / 2 : 0;
+    const py = pointer ? pointer.clientY - bounds.top - viewport.clientTop - viewport.clientHeight / 2 : 0;
     const cx = (viewport.scrollLeft + px) / old;
     const cy = (viewport.scrollTop + py) / old;
     updateDimensions();
@@ -615,7 +630,8 @@
     const point = event => ({ x: event.clientX, y: event.clientY });
     const local = p => {
       const bounds = viewport.getBoundingClientRect();
-      return { x: p.x - bounds.left - viewport.clientLeft, y: p.y - bounds.top - viewport.clientTop };
+      return { x: p.x - bounds.left - viewport.clientLeft - viewport.clientWidth / 2,
+        y: p.y - bounds.top - viewport.clientTop - viewport.clientHeight / 2 };
     };
     const pair = () => {
       const [a, b] = [...pointers.values()];
@@ -798,7 +814,6 @@
     $('boardZoomOut').addEventListener('click', () => changeZoom(state.zoom - .15));
     $('boardZoomReset').addEventListener('click', fitNotes);
     $('boardCreate').addEventListener('click', () => { clearSelection(); openDialog({ free: true }); });
-    $('boardExit').addEventListener('click', leaveBoard);
     $('boardViewport').addEventListener('wheel', event => {
       event.preventDefault();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? $('boardViewport').clientHeight : 1;
@@ -810,6 +825,7 @@
   }
 
   window.investigationBoard = { show, openFromTrip, hide: clearSelection };
+  window.investigationBoard.addExcerpt = addExcerpt;
   window.investigationBoard.hide = () => {
     if (state.pendingLink) clearSelection();
     window.boardApplicationPreviews?.pause();

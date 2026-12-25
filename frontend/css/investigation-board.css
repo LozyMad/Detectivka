@@ -20,100 +20,80 @@ body.board-open #board {
   overflow: hidden;
   margin: 0;
   padding: 0;
-  background: #171410 url('../assets/board/detective-desk.opt.webp') center bottom / cover no-repeat;
+  background: #5b331c;
 }
 
 .board-shell {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-height: 0;
-  overflow: hidden;
-  background: transparent;
-  padding: 0 0 clamp(50px, 9vh, 100px);
   color: #f4e9d1;
 }
 
 .board-toolbar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 22px;
-  padding: 20px clamp(16px, 2.5vw, 42px);
-  background: linear-gradient(110deg, #101719d6, #1b1916b8 55%, #0c1216db);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-bottom: 1px solid #d6b16c40;
-  box-shadow: 0 8px 26px #0004;
-}
-.board-title-block { flex: 1; min-width: 0; }
-.board-link-tip {
+  position: relative;
+  z-index: 20;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex: none;
-  gap: 10px;
-  margin: 10px clamp(16px, 2.5vw, 42px);
-  padding: 10px 14px;
-  border: 1px solid #d8a26666;
-  border-left: 3px solid #e7ad74;
-  border-radius: 8px;
-  background: #2b2118f5;
-  color: #f5dbb6;
-  font: 600 14px/1.45 system-ui, sans-serif;
+  gap: 12px;
+  padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+  border-bottom: 1px solid #3f3027;
 }
-.board-link-tip > i { flex: none; color: #e7ad74; font-size: 18px; }
-.board-navigation, .board-timer, .board-account { display: none; }
-.board-nav-short-label { display: none; }
-.board-exit {
-  flex: none;
-  padding: 12px 20px;
-  border: 1px solid #b7a08066;
-  border-radius: 6px;
-  background: linear-gradient(145deg, #51453340, #171a196b);
-  color: #f7e9cf;
-  font-weight: 700;
-}
-.board-exit:hover { background: #5d4530; }
 
-#board .board-toolbar h1 { margin: 0 0 5px; color: #f8f0df !important; font: 700 clamp(1.5rem, 2.5vw, 2.6rem)/1.05 Georgia, serif; text-shadow: 0 2px 5px #0006; }
-.board-toolbar p { margin: 0; color: #b7b2a9; font: .95rem/1.45 Georgia, serif; }
-.board-tools { display: flex; align-items: center; flex: none; flex-wrap: wrap; gap: 14px; }
-.board-tools button, .board-tools output {
-  min-width: 35px;
-  border: 1px solid #b6a38266;
-  border-radius: 6px;
-  padding: 10px 13px;
-  color: #f7e9cf;
-  background: #11151666;
-  text-align: center;
+#board .board-toolbar h1 {
+  margin: 0 auto 0 0;
+  color: #f8f0df !important;
+  font: 700 20px/1.2 Georgia, serif;
 }
-.board-tools button:hover { background: #5d4530; }
-.board-tools .board-create { background: linear-gradient(120deg, #f2c76c, #c39137); border-color: #efc97c; color: #241a0b; font-weight: 800; white-space: nowrap; padding: 11px 18px; box-shadow: inset 0 1px #fff5, 0 3px 12px #0003; }
-.board-tools .board-create:hover { background: #e0b951; }
-.board-tools button:focus-visible, .board-exit:focus-visible, .investigation-note:focus-visible,
+
+.board-nav-short-label { display: none; }
+.board-tools { display: flex; align-items: center; gap: 8px; }
+.board-tools button, .board-tools output, .board-account summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 40px;
+  border: 1px solid #655143;
+  border-radius: 7px;
+  padding: 0 10px;
+  color: #f7e9cf;
+  background: #171310;
+  font: 600 14px/1.2 system-ui, sans-serif;
+}
+.board-tools button:hover, .board-account summary:hover { background: #38291f; }
+.board-tools .board-create { gap: 5px; padding: 0 15px; white-space: nowrap; }
+.board-tools button:focus-visible, .investigation-note:focus-visible,
 .board-note-edit:focus-visible, .board-thread-segment:focus-visible { outline: 3px solid #f3d482; outline-offset: 2px; }
-.board-tools output { min-width: 59px; }
-.board-zoom-controls { display: flex; align-items: stretch; }
-.board-zoom-controls button { min-width: 40px; font-size: 1rem; }
-.board-zoom-controls button:first-child { border-radius: 6px 0 0 6px; }
-.board-zoom-controls button:last-child { border-radius: 0 6px 6px 0; }
-.board-zoom-controls output { border-radius: 0; border-right: 0; border-left: 0; }
-.board-center { display: inline-flex; align-items: center; gap: 10px; }
-.board-status { flex: none; min-height: 0; padding: 0 clamp(16px, 2.5vw, 42px); color: #ffdd98; font-size: .86rem; background: #141a1dbd; }
-.board-status:not(:empty) { padding-top: 6px; padding-bottom: 6px; }
+.board-zoom-controls { display: flex; }
+.board-zoom-controls button { font-size: 19px; }
+.board-zoom-controls button:first-child { border-radius: 7px 0 0 7px; }
+.board-zoom-controls button:last-child { border-radius: 0 7px 7px 0; }
+.board-zoom-controls output { min-width: 58px; border-radius: 0; border-right: 0; border-left: 0; }
+.board-center svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 
 .board-frame {
+  position: relative;
   display: flex;
   flex: 1 1 0;
   min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-  margin: 0 clamp(14px, 2vw, 34px);
-  border: 24px solid #392519;
-  /* Slice at the actual inner edge of the 1254px artwork; 10% includes clear pixels. */
-  border-image: url('../assets/board/walnut-frame-v5.webp') 114 114 122 114 / 24px / 0 stretch;
-  box-shadow: 0 10px 28px #000b, 0 0 4px #000;
+}
+.board-status:not(:empty) {
+  position: absolute;
+  z-index: 10;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: #211710f5;
+  color: #ffdd98;
+  font: 500 14px/1.4 system-ui, sans-serif;
+  pointer-events: none;
 }
 
 .board-viewport {
@@ -126,22 +106,22 @@ body.board-open #board {
   border: 0;
   border-radius: 0;
   background: #4d392b;
-  box-shadow: inset 0 0 22px #25190c88;
   cursor: grab;
   overscroll-behavior: contain;
-  scrollbar-color: #8b633c #2d2118;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 .board-viewport.is-panning { cursor: grabbing; }
 /* One scroll surface shared by cork, notes and threads. */
-.board-scale-shell { position: relative; overflow: clip; }
-.board-canvas {
+.board-canvas { position: relative; height: 100%; }
+.board-scale-shell {
   position: relative;
+  box-sizing: border-box;
+  overflow: clip;
   /* The cork shares board coordinates with the attached notes, pins and threads. */
   /* Soften the grain with the texture's mean color, preserving its brown tone. */
   background-color: #5b331c;
   background-image: linear-gradient(#5b331ca6, #5b331ca6), url('../assets/board/dark-cork-surface-v5.webp');
-  background-position: 0 0;
+  background-origin: padding-box, content-box;
   background-size: auto, calc(768px * var(--board-zoom, 1)) calc(512px * var(--board-zoom, 1));
   background-repeat: no-repeat, repeat;
 }
@@ -223,7 +203,23 @@ body.board-open #board {
 .board-note-address { display: block; margin-top: 7px; padding-bottom: 8px; border-bottom: 1px solid #4d382c55; font: 12px/1.3 Arial, sans-serif; }
 .investigation-note .board-note-address { display: -webkit-box; margin-top: calc(7px * var(--board-zoom, 1)); padding-bottom: calc(8px * var(--board-zoom, 1)); font-size: calc(12px * var(--board-zoom, 1)); overflow-wrap: anywhere; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .board-note-comment { display: -webkit-box; margin: 9px 0 0; overflow: hidden; font: 14px/1.35 Georgia, serif; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-line-clamp: 5; -webkit-box-orient: vertical; }
-.board-note-address + .board-note-comment { -webkit-line-clamp: 3; }
+.investigation-note:not(.board-application) .board-note-body {
+  display: flex;
+  flex-direction: column;
+}
+.investigation-note:not(.board-application) .board-note-body > :is(.board-note-title, .board-note-address) {
+  flex: none;
+}
+.board-note-text {
+  flex: 1;
+  min-height: 0;
+  margin-top: calc(9px * var(--board-zoom, 1));
+  overflow: hidden;
+}
+.investigation-note .board-note-text .board-note-comment {
+  margin-top: 0;
+  -webkit-line-clamp: var(--note-lines, 5);
+}
 /* A small, bounded overview boost keeps the text proportional to the paper. */
 .investigation-note .board-note-title { font-size: var(--board-title-size, 18px); }
 .investigation-note .board-note-comment { font-size: var(--board-comment-size, 14px); margin-top: calc(9px * var(--board-zoom, 1)); }
@@ -339,59 +335,14 @@ body.board-open #board {
 .trip-board-button { margin-top: 9px; padding: 5px 10px; border: 1px solid #a68047; border-radius: 5px; background: #49331e; color: #ffdf9c; font-size: .85rem; }
 .trip-board-button:hover { background: #704823; color: white; }
 
-@media (max-width: 1050px) {
-  .board-toolbar { flex-wrap: wrap; }
-  .board-tools { margin-left: auto; }
-}
-
-/* Desktop board combines the game navigation and board tools into one panel. */
-body.board-desktop-header #gameNavbar { display: none; }
-body.board-desktop-header #board { top: 0; height: calc(100vh - var(--player-bottom-nav-height, 0px)); height: calc(100dvh - var(--player-bottom-nav-height, 0px)); }
-body.board-desktop-header .board-toolbar {
-  position: relative;
-  z-index: 20;
-  display: grid;
-  grid-template-columns: minmax(260px, 1fr) auto auto auto;
-  align-items: center;
-  gap: clamp(12px, 1.2vw, 24px);
-  padding: 20px clamp(20px, 1.8vw, 36px);
-}
-body.board-desktop-header .board-exit { display: none; }
-body.board-desktop-header #board .board-toolbar h1 { font-size: clamp(1.5rem, 2.1vw, 2.6rem); white-space: nowrap; }
-body.board-desktop-header .board-toolbar p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .85rem; }
-body.board-desktop-header .board-navigation, body.board-desktop-header .board-timer,
-body.board-desktop-header .board-account { display: block; }
-body.board-desktop-header .board-tools { flex-wrap: nowrap; margin: 0; gap: 9px; }
-#boardNavHost .btn-group { display: flex; white-space: nowrap; }
-#boardNavHost .btn {
-  min-height: 43px;
-  padding: 10px 13px;
-  border: 1px solid #b6a38266;
-  border-color: #b6a38266 !important;
-  background: #11151666 !important;
-  color: #f4e9d1 !important;
-  font-size: .85rem;
-  font-weight: 700;
-}
-#boardNavHost .btn:hover { background: #514533 !important; color: #ffdd98 !important; }
-#boardNavHost .btn.active { background: #c7a236 !important; border-color: #d6b34e !important; color: #241a0b !important; }
+body.board-open #gameNavbar { display: none; }
+body.board-open #board { top: 0; height: calc(100vh - var(--player-bottom-nav-height, 0px)); height: calc(100dvh - var(--player-bottom-nav-height, 0px)); }
 #boardTimerHost #roomTimer { margin: 0 !important; }
 #boardTimerHost .badge { min-width: 96px; padding: 9px 12px; font-size: .85rem !important; color: #f7f3e9 !important; }
 #boardTimerHost .badge.bg-warning { color: #241a0b !important; }
 html:root #boardTimerHost #timerDisplay.bg-warning { color: #f1d795 !important; }
 .board-account { position: relative; }
-.board-account summary {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 43px;
-  list-style: none;
-  cursor: pointer;
-  border: 1px solid #b6a38266;
-  border-radius: 6px;
-  background: #11151666;
-  color: #f7e9cf;
-}
+.board-account summary { list-style: none; letter-spacing: 1px; cursor: pointer !important; }
 .board-account summary::-webkit-details-marker { display: none; }
 .board-account summary:hover, .board-account[open] summary { background: #514533; }
 .board-account summary:focus-visible { outline: 3px solid #f3d482; outline-offset: 2px; }
@@ -414,31 +365,6 @@ html:root #boardTimerHost #timerDisplay.bg-warning { color: #f1d795 !important; 
 #boardAccountMenu #playerNavControls > .d-flex:last-child { justify-content: space-between; }
 #boardAccountMenu .btn { min-width: 0; padding: 8px 10px; color: #f7e9cf !important; font-size: .8rem; }
 
-@media (min-width: 1280px) and (max-width: 1550px) {
-  body.board-desktop-header .board-toolbar { grid-template-columns: minmax(225px, 1fr) auto auto auto; gap: 10px; padding: 16px 20px; }
-  body.board-desktop-header #board .board-toolbar h1 { font-size: 1.5rem; }
-  body.board-desktop-header .board-toolbar p { font-size: .75rem; }
-  #boardNavHost .btn { padding: 10px 11px; font-size: .78rem; }
-  #boardNavHost .btn i { display: none; }
-  body.board-desktop-header .board-tools { gap: 6px; }
-  body.board-desktop-header .board-tools button, body.board-desktop-header .board-tools output { padding: 10px; font-size: .78rem; }
-  body.board-desktop-header .board-tools .board-create { padding: 11px; }
-  #boardTimerHost .badge { min-width: 85px; padding: 9px; font-size: .78rem !important; }
-}
-@media (max-width: 1279.98px) {
-  body.board-desktop-header .board-toolbar { grid-template-columns: minmax(0, 1fr) auto; gap: 12px 16px; padding: 14px 20px; }
-  body.board-desktop-header .board-title-block { grid-column: 1; grid-row: 1; }
-  body.board-desktop-header .board-navigation { grid-column: 1; grid-row: 2; }
-  body.board-desktop-header .board-timer { grid-column: 2; grid-row: 2; justify-self: end; }
-  body.board-desktop-header .board-tools { grid-column: 2; grid-row: 1; }
-  body.board-desktop-header #board .board-toolbar h1 { font-size: 1.5rem; }
-  #boardNavHost .btn { font-size: .8rem; padding: 10px; }
-  body.board-desktop-header .board-tools { gap: 6px; }
-  body.board-desktop-header .board-tools button, body.board-desktop-header .board-tools output { padding: 9px; font-size: .8rem; }
-  body.board-desktop-header .board-tools .board-create { padding: 10px; }
-  body.board-desktop-header .board-center span { display: none; }
-}
-
 @media (max-width: 767.98px) {
   .player-mobile-toolbar .btn-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   body.board-open #gameNavbar { padding: 0 !important; }
@@ -446,134 +372,37 @@ html:root #boardTimerHost #timerDisplay.bg-warning { color: #f1d795 !important; 
   body.board-open #gameNavbar .container { padding: 0 12px !important; }
   body.board-open #gameNavbar .container > .d-md-none { min-height: 44px !important; padding: 0 !important; }
   body.board-open #navbarCollapse { position: absolute; top: 100%; left: 0; right: 0; max-height: calc(100dvh - 45px); overflow-y: auto; padding: 12px; background: #141a19f5; backdrop-filter: blur(16px); box-shadow: 0 12px 24px #0008; }
-  .board-toolbar { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 6px 8px; padding: 6px 10px 8px; }
-  .board-title-block { min-width: 0; }
-  .board-tools { grid-column: 1 / -1; width: 100%; gap: 6px; flex-wrap: nowrap; justify-content: space-between; }
-  .board-tools button, .board-tools output { min-height: 40px; padding: 7px 10px; font-size: .8rem; }
-  .board-tools .board-create { padding: 7px 10px; }
-  .board-create .board-desktop-label, .board-exit span { display: none; }
-  .board-zoom-controls button { min-width: 40px; }
-  .board-tools output { min-width: 48px; }
-  .board-center span { display: none; }
-  #board .board-toolbar h1 { font-size: clamp(1rem, 4.6vw, 1.3rem); line-height: 1.2; margin: 0; white-space: nowrap; }
-  .board-toolbar p { display: none; }
-  .board-status { position: absolute; z-index: 10; left: 22px; right: 22px; top: 96px; border-radius: 5px; pointer-events: none; font-size: .78rem; }
-  .board-frame { margin: 0 5px; border-width: 12px; border-image-width: 12px; }
-  .board-shell { padding: 0 0 max(14px, env(safe-area-inset-bottom)); }
-  .board-exit { padding: 0; width: 36px; height: 36px; }
+  .board-toolbar { padding: 6px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left)); gap: 4px; }
+  #board .board-toolbar h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .board-tools { gap: 5px; }
+  .board-create .board-desktop-label { display: none; }
+  #boardTimerHost { margin-right: auto; min-width: 0; }
+  #boardTimerHost .badge { min-width: 0; padding: 0; white-space: normal; line-height: 1.3; }
+  .board-status:not(:empty) { font-size: 13px; }
   .board-note-edit { top: 0; width: 32px; height: 32px; font-size: 22px; }
   .board-note-dialog { padding: 174px 43px 58px; min-height: 650px; }
   .board-note-close { right: 43px; }
 }
 
-/* A single 48px panel leaves phones and landscape tablets more room for the board. */
-body.board-landscape-header .board-toolbar {
-  display: flex;
-  flex-wrap: nowrap;
-  min-height: 48px;
-  gap: 8px;
-  padding: 4px max(8px, env(safe-area-inset-right)) 4px max(8px, env(safe-area-inset-left));
-}
-body.board-landscape-header .board-title-block {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-body.board-landscape-header .board-navigation { flex: 1; min-width: 0; }
-body.board-landscape-header #playerNavTabs, body.board-landscape-header #boardNavHost .btn-group { width: 100%; margin: 0 !important; }
-body.board-landscape-header #boardNavHost .btn {
-  flex: 1;
-  min-width: 0;
-  min-height: 40px;
-  padding: 6px 8px !important;
-  font-size: .78rem !important;
-  line-height: 1.2;
-}
-body.board-landscape-header #boardNavHost .btn i,
-body.board-landscape-header .board-nav-full-label,
-body.board-landscape-header .board-create-label,
-body.board-landscape-header .board-center span { display: none; }
-body.board-landscape-header .board-nav-short-label { display: inline; }
-body.board-landscape-header .board-timer { flex: none; }
-body.board-landscape-header #boardTimerHost .badge { min-width: 0; padding: 8px; font-size: .72rem !important; }
-body.board-landscape-header .board-tools { width: auto; flex: none; gap: 4px; }
-body.board-landscape-header .board-tools button,
-body.board-landscape-header .board-tools output {
-  min-height: 40px;
-  min-width: 40px;
-  padding: 6px;
-  font-size: .8rem;
-}
-body.board-landscape-header .board-tools .board-create { width: 40px; padding: 0; font-size: 1.3rem; }
-body.board-landscape-header .board-tools output { min-width: 44px; }
-body.board-landscape-header .board-account summary { width: 36px; height: 40px; }
-body.board-landscape-header .board-account-menu { top: calc(100% + 6px); max-height: calc(100dvh - 64px); overflow-y: auto; }
-body.board-landscape-header .board-shell { padding-bottom: max(5px, env(safe-area-inset-bottom)); }
-body.board-landscape-header .board-frame {
-  margin: 0 max(5px, env(safe-area-inset-right)) 0 max(5px, env(safe-area-inset-left));
-  border-width: 10px;
-  border-image-width: 10px;
-}
-body.board-landscape-header .board-status {
-  position: absolute;
-  z-index: 10;
-  top: 58px;
-  left: max(20px, env(safe-area-inset-left));
-  right: max(20px, env(safe-area-inset-right));
-  border-radius: 5px;
-  pointer-events: none;
-  font-size: .75rem;
-}
-body.board-landscape-header .board-note-edit { top: 0; width: 32px; height: 32px; font-size: 22px; }
-
-/* Bottom navigation frees the board header for its title, timer and tools. */
-body.board-touch-header .board-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  min-height: 56px;
-  gap: 10px;
-  padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
-}
-body.board-touch-header .board-title-block { position: static; width: auto; height: auto; clip-path: none; flex: 1; }
-body.board-touch-header #board .board-toolbar h1 { font-size: clamp(1rem, 2vw, 1.4rem); white-space: nowrap; margin: 0; }
-body.board-touch-header .board-toolbar p,
-body.board-touch-header .board-navigation,
-body.board-touch-header .board-exit { display: none; }
-body.board-touch-header .board-tools { width: auto; grid-column: auto; margin: 0; gap: 6px; }
-body.board-touch-header .board-tools button, body.board-touch-header .board-tools output { min-height: 40px; padding: 8px 10px; font-size: .8rem; }
-body.board-touch-header .board-tools .board-create { width: auto; padding: 8px 12px; }
-body.board-touch-header .board-create-label { display: inline; }
-body.board-touch-header .board-create .board-desktop-label,
-body.board-touch-header .board-center span { display: none; }
-body.board-touch-header .board-shell { padding-bottom: 10px; }
-body.board-touch-header .board-frame { margin: 0 6px; border-width: 14px; border-image-width: 14px; }
-body.board-touch-header .board-note-edit { top: 0; width: 32px; height: 32px; font-size: 22px; }
-body.board-touch-header #boardTimerHost:empty { display: none; }
-body.board-touch-header #boardTimerHost .badge { min-width: 0; font-size: .72rem !important; padding: 8px; }
-@media (max-width: 767.98px) {
-  body.board-touch-header .board-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
-  body.board-touch-header .board-title-block { grid-column: 1; grid-row: 1; }
-  body.board-touch-header .board-timer { grid-column: 2; grid-row: 1; }
-  body.board-touch-header .board-tools { grid-column: 1 / -1; grid-row: 2; width: 100%; justify-content: space-between; }
-  body.board-touch-header .board-status { top: 98px; }
-}
-@media (max-width: 400px) {
-  body.board-touch-header .board-create-label { display: none; }
-  body.board-touch-header .board-tools .board-create { width: 40px; font-size: 1.3rem; padding: 0; }
-}
-@media (max-width: 740px) {
-  body.board-landscape-header .board-timer { display: none; }
-  body.board-landscape-header #boardNavHost .btn { padding: 6px 5px !important; font-size: .72rem !important; }
+@media (max-width: 480px) {
+  #boardTimerHost .badge { font-size: 11px !important; }
+  html:root body.game-container #boardTimerHost .badge::before { content: none; }
+  .board-create-label { display: none; }
+  .board-tools .board-create { width: 40px; padding: 0; font-size: 22px; }
+  .board-zoom-controls output { min-width: 46px; padding: 0 4px; font-size: 12px; }
+  .board-zoom-controls button, .board-center, .board-account summary { min-width: 36px; padding: 0 6px; }
+  .board-center svg { width: 18px; height: 18px; }
 }
 
-@media (max-width: 767.98px), (max-height: 500px) {
-  .board-link-tip { margin: 6px 10px; padding: 8px 10px; font-size: 13px; gap: 8px; }
-  body.board-touch-header .board-status, body.board-landscape-header .board-status { position: static; }
+@media (max-width: 349px) {
+  .board-toolbar { flex-wrap: wrap; justify-content: center; }
+  #boardTimerHost { flex-basis: 100%; text-align: center; }
 }
 
+@media (max-height: 500px) {
+  .board-toolbar { padding-block: 4px; }
+  .board-account-menu { max-height: calc(100dvh - 65px); overflow-y: auto; }
+}
 
 /* Material cards preserve image proportions while their corner is resized. */
 .investigation-note { width: var(--note-width, calc(300px * var(--board-zoom, 1))); height: var(--note-height, calc(300px * var(--board-zoom, 1))); transform-origin: 50% calc(150px * var(--board-zoom, 1)); }

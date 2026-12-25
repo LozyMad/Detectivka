@@ -92,7 +92,7 @@ function browser(fetchImpl = () => new Response('{}')) {
     document, window, navigator: { onLine: true }, localStorage: storage, sessionStorage: tabStorage,
     Headers, Response, Request, AbortController, AbortSignal, ReadableStream, URL, URLSearchParams, atob, Date: FakeDate, Math: math,
     performance: { now: () => clock.now },
-    EventSource: Source, ResizeObserver: class { observe() {} },
+    EventSource: Source, ResizeObserver: class { observe() {} disconnect() {} },
     setTimeout: (fn, delay) => clock.set(fn, delay), clearTimeout: id => clock.jobs.delete(id),
     setInterval: (fn, delay) => clock.set(fn, delay, delay), clearInterval: id => clock.jobs.delete(id),
     requestAnimationFrame: fn => clock.set(fn), cancelAnimationFrame: id => clock.jobs.delete(id),

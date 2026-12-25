@@ -386,9 +386,9 @@
     <link href="css/design-system.css?v=6" rel="stylesheet">
     <link href="css/dark-interface.css?v=3" rel="stylesheet">
     <link href="css/game-dossier.css?v=18" rel="stylesheet">
-    <link href="css/investigation-board.css?v=material-only1" rel="stylesheet">
-    <link href="css/game-workspace.css?v=mobile-space4" rel="stylesheet">
-    <link rel="stylesheet" href="/css/player-game.css?v=mobile-timer1">
+    <link href="css/investigation-board.css?v=board-excerpts1" rel="stylesheet">
+    <link href="css/game-workspace.css?v=board-excerpts1" rel="stylesheet">
+    <link rel="stylesheet" href="/css/player-game.css?v=board-excerpts1">
     <link rel="stylesheet" href="/css/game-tutorial.css?v=mobile-visible6">
     <style id="app-first-paint-style">
       html.app-first-paint { background: #0e0b09; color: #f2eee5; color-scheme: dark; }
@@ -616,12 +616,7 @@
             <div class="tab-pane fade investigation-pane" id="board" role="tabpanel" aria-labelledby="board-tab">
                 <section class="board-shell" aria-labelledby="boardTitle">
                     <header class="board-toolbar">
-                        <button type="button" id="boardExit" class="board-exit" aria-label="Вернуться к игре">←<span> К игре</span></button>
-                        <div class="board-title-block">
-                            <h1 id="boardTitle">Доска расследования</h1>
-                            <p>Перетаскивайте карточки. Двойное нажатие открывает материал.</p>
-                        </div>
-                        <nav id="boardNavHost" class="board-navigation" aria-label="Разделы игры"></nav>
+                        <h1 id="boardTitle">Доска расследования</h1>
                         <div id="boardTimerHost" class="board-timer" aria-label="Оставшееся время игры"></div>
                         <div class="board-tools">
                             <button type="button" id="boardCreate" class="board-create" aria-label="Новый стикер" title="Новый стикер">+ <span class="board-create-label"><span class="board-desktop-label">Новый </span>стикер</span></button>
@@ -630,16 +625,17 @@
                             <output id="boardZoomLabel" aria-live="polite">100%</output>
                             <button type="button" id="boardZoomIn" aria-label="Приблизить доску">+</button>
                             </div>
-                            <button type="button" id="boardZoomReset" class="board-center" aria-label="К центру доски"><i class="fas fa-crosshairs" aria-hidden="true"></i><span>К центру</span></button>
+                            <button type="button" id="boardZoomReset" class="board-center" aria-label="Показать все стикеры" title="Показать все стикеры">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
+                            </button>
                             <details id="boardAccount" class="board-account">
-                                <summary aria-label="Параметры игры" title="Параметры игры"><i class="fas fa-ellipsis-h" aria-hidden="true"></i></summary>
+                                <summary aria-label="Параметры игры" title="Параметры игры">•••</summary>
                                 <div id="boardAccountMenu" class="board-account-menu"></div>
                             </details>
                         </div>
                     </header>
-                    <div class="board-link-tip" role="status" aria-live="polite"><i class="fas fa-project-diagram" aria-hidden="true"></i><span id="boardHint">Выберите два стикера, чтобы создать или убрать нить.</span></div>
-                    <div id="boardStatus" class="board-status" role="status" aria-live="polite"></div>
                     <div class="board-frame">
+                      <div id="boardStatus" class="board-status" role="status" aria-live="polite"></div>
                       <div id="boardViewport" class="board-viewport" aria-label="Пробковая доска расследования">
                         <div id="boardScaleShell" class="board-scale-shell">
                             <div id="boardCanvas" class="board-canvas">
@@ -799,7 +795,7 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="js/no-copy.js?v=1"></script>
+    <script src="js/no-copy.js?v=board-excerpts1"></script>
     <script src="js/game-session.js?v=preview-cache3"></script>
     <script src="js/game-network.js?v=reconnect1"></script>
     <aside id="answerDeadlineNotice" class="answer-deadline-notice" role="alert" aria-labelledby="answerDeadlineTitle" hidden>
@@ -812,10 +808,15 @@
     </aside>
 
     <script src="js/game-pdf.js?v=mobile-materials2"></script>
-    <script src="js/game.js?v=first-paint1"></script>
+    <script src="js/game.js?v=board-excerpts1"></script>
     <script src="js/board-preview-cache.js?v=1"></script>
     <script src="js/board-application-previews.js?v=preview-cache3"></script>
-    <script src="js/investigation-board.js?v=material-only1"></script>
+    <script src="js/investigation-board.js?v=board-excerpts1"></script>
+    <div id="tripExcerptMenu" hidden>
+        <button type="button"><i class="fas fa-thumbtack" aria-hidden="true"></i> Добавить на доску</button>
+        <span role="status"></span>
+    </div>
+    <script src="js/trip-excerpts.js?v=1"></script>
     <script src="js/persist-inputs.js"></script>
     <div id="gameCopyToast" class="game-copy-toast" role="status" aria-live="polite" aria-atomic="true" hidden><span class="game-copy-toast-icon" aria-hidden="true">✓</span><span id="gameCopyToastMessage"></span><button id="gameCopyToastClose" type="button" aria-label="Закрыть уведомление">×</button></div>
     <script src="/js/player-game.js?v=3"></script>

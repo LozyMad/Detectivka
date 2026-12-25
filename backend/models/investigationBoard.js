@@ -93,8 +93,7 @@ async function createFreeNote(data) {
     const { notes } = await list(data.room_id, data.scenario_id);
     const addressId = Math.min(0, ...notes.map(note => Number(note.address_id))) - 1;
     try {
-      return await createNote({ ...data, address_id: addressId,
-        address_label: data.application_number != null ? data.address_label : '' });
+      return await createNote({ ...data, address_id: addressId, address_label: data.address_label || '' });
     } catch (error) {
       if (error.code !== '23505' && error.code !== 'SQLITE_CONSTRAINT') throw error;
       if (data.application_number != null && await findByApplication(data.room_id, data.scenario_id,
@@ -104,10 +103,14 @@ async function createFreeNote(data) {
   throw new Error('Не удалось создать стикер. Попробуйте ещё раз.');
 }
 
+function isFreeNote(note) {
+  return Number(note.address_id) < 0 && note.application_number == null && !note.address_label;
+}
+
 async function updateNote(roomId, scenarioId, id, { comment, color, title }) {
   const target = await getNote(roomId, scenarioId, id);
   if (!target) return null;
-  const free = Number(target.address_id) < 0 && target.application_number == null;
+  const free = isFreeNote(target);
   const sql = postgres
     ? `UPDATE investigation_notes SET comment = $1, color = $2, ${free ? 'title = $3, ' : ''}updated_at = CURRENT_TIMESTAMP WHERE room_id = $${free ? 4 : 3} AND scenario_id = $${free ? 5 : 4} AND id = $${free ? 6 : 5}`
     : `UPDATE investigation_notes SET comment = ?, color = ?, ${free ? 'title = ?, ' : ''}updated_at = CURRENT_TIMESTAMP WHERE room_id = ? AND scenario_id = ? AND id = ?`;
@@ -158,4 +161,4 @@ async function deleteLink(roomId, scenarioId, id) {
   return result.changes > 0;
 }
 
-module.exports = { list, getNote, findByAddress, findByApplication, createNote, createFreeNote, updateNote, moveNote, resizeNote, deleteNote, createLink, findLink, deleteLink };
+module.exports = { list, getNote, findByAddress, findByApplication, createNote, createFreeNote, isFreeNote, updateNote, moveNote, resizeNote, deleteNote, createLink, findLink, deleteLink };

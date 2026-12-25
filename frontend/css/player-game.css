@@ -21,8 +21,8 @@ html:root body.desktop-workspace.shared-room:not(.board-open) #gameTabContent { 
     html:root body.game-container #gameNavbar #mobileTimerControls .btn { width: auto !important; min-width: 0 !important; min-height: 44px !important; padding: 8px 10px !important; font-size: 12px !important; line-height: 1.25; white-space: normal; border-color: #a57b55; background: #302217; color: #fff2df; }
     #mobileTimerControls [hidden] { display: none !important; }
     html:root body.game-container #gameNavbar .game-mobile-header > button { width: 44px !important; min-width: 44px !important; min-height: 44px !important; margin: 0; }
-    html:root body.has-mobile-timer-controls.board-desktop-header #gameNavbar { display: flex; }
-    html:root body.has-mobile-timer-controls.board-desktop-header #board { top: var(--board-nav-height, 68px); height: calc(100dvh - var(--board-nav-height, 68px) - var(--player-bottom-nav-height, 0px)); }
+    html:root body.has-mobile-timer-controls.board-open #gameNavbar { display: flex; }
+    html:root body.has-mobile-timer-controls.board-open #board { top: var(--board-nav-height, 68px); height: calc(100dvh - var(--board-nav-height, 68px) - var(--player-bottom-nav-height, 0px)); }
 }
 @media (max-width: 359.98px) {
     body.has-mobile-timer-controls .game-mobile-brand-name { display: none; }
