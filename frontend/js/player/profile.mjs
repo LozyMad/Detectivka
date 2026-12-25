@@ -1,5 +1,5 @@
 import { button, date, escape, money, statuses, time } from './ui.mjs';
-import { library, libraryFeature } from './library.mjs?v=cabinet20261225-witness-replay1';
+import { library, libraryFeature } from './library.mjs?v=cabinet20261225-witness-dossier-short1';
 import { resultState, resultNotice, statistics, orders } from './cabinet.mjs';
 import { gameActions } from './rooms.mjs?v=cabinet20261219';
 import { accountForm, accountPasswordForm, accountMarketingForm } from './auth.mjs?v=cabinet20261219-centered5';

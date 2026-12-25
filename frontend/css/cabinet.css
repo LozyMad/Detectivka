@@ -472,3 +472,10 @@
     max-width: 155px;
   }
 }
+
+/* Witness attempt copy is compact on phones; keep the full desktop detail. */
+.witness-attempts-short { display: none; }
+@media (max-width: 700px) {
+  .witness-attempts-long, .witness-attempts-exhausted { display: none; }
+  .witness-attempts-short { display: inline; }
+}

@@ -190,11 +190,16 @@ export function caseDetails(p, games, account) {
       : p.attempts_left
         ? button('Создать комнату', 'new-game', p.id)
         : '<p class="notice">Попытки закончились. Результаты прежних прохождений сохранены.</p><a class="button secondary" href="/history">Открыть историю</a>';
-    offer =
-      '<p class="muted">' +
-      attemptsRemaining(p.attempts_left) +
-      '. Попытка используется при завершении запущенного расследования.</p>' +
-      offer;
+    const count = attemptsRemaining(p.attempts_left);
+    const explanation = '. Попытка используется при завершении запущенного расследования.';
+    if (p.id === demoId) {
+      const short = p.attempts_left
+        ? count.replace(/^(.*) (осталась|осталось)$/, (_, amount, verb) => verb[0].toUpperCase() + verb.slice(1) + ' ' + amount)
+        : 'Попытки закончились';
+      offer = `<p class="muted witness-attempts${!p.attempts_left && !room ? ' witness-attempts-exhausted' : ''}"><span class="witness-attempts-long">${count}${explanation}</span><span class="witness-attempts-short">${short}</span></p>` + offer;
+    } else {
+      offer = '<p class="muted">' + count + explanation + '</p>' + offer;
+    }
   } else
     offer = `<p class="price">${p.price === 0 ? 'Бесплатно' : money(p.price) + ' за команду'}</p>${p.price > 0 ? button('Хочу поиграть', 'purchase-interest', p.id) : button(account ? 'Добавить в библиотеку' : 'Войти и выбрать дело', 'checkout', p.id)}`;
   return `<div class="case-details-layout">${cover(p, 'dialog-poster')}<div><p class="case-meta">${duration(p.duration_seconds)} · Сложность ${p.difficulty} из 5 · Для команды</p><p>${escape(p.description)}</p>${offer}</div></div>`;

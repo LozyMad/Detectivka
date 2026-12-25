@@ -11,8 +11,15 @@ test('case descriptions open for owned and paid cases and offer a deliberate Tel
  const paid={...demo,id:'silence',title:'Дело <архив>',description:'Описание <улики>',price:2000,owned:false};
  const owned=caseDetails(demo,[],account);
  assert.match(owned,/45 мин/);assert.match(owned,/Демо-дело/);assert.match(owned,/data-action="new-game"/);
+ for(const [attempts_left,expected] of [[1,'Осталась 1 попытка'],[2,'Осталось 2 попытки'],[5,'Осталось 5 попыток'],[21,'Осталась 21 попытка'],[0,'Попытки закончились']]){
+  const html=caseDetails({...demo,attempts_left},[],account);
+  assert.match(html,new RegExp('class="witness-attempts-short">'+expected+'</span>'));
+  assert.match(html,/Попытка используется при завершении запущенного расследования/);
+  if(!attempts_left)assert.match(html,/witness-attempts-exhausted/);
+ }
  const details=caseDetails(paid,[],account);
  assert.match(details,/Описание &lt;улики&gt;/);assert.match(details,/Хочу поиграть/);assert.doesNotMatch(details,/data-action="checkout"/);
+ assert.doesNotMatch(details,/witness-attempts/);
  const offer=purchaseInterest(paid);
  assert.match(offer,/Онлайн-оплата пока недоступна/);assert.match(offer,/href="https:\/\/t.me\/detektum"/);assert.match(offer,/Дело &lt;архив&gt;/);assert.match(offer,/Вернуться к описанию/);assert.doesNotMatch(offer,/<form/);
 });

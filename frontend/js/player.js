@@ -1,5 +1,5 @@
 // The shell remains usable if an interrupted connection prevents a module from loading.
-import('./player/application.mjs?v=cabinet20261225-mobile-intro2')
+import('./player/application.mjs?v=cabinet20261225-witness-dossier-short1')
   .then(({ startPlayer }) => startPlayer(window))
   .catch(() => {
     document.body.classList.remove('player-booting');
