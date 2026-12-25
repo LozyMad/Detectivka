@@ -76,8 +76,9 @@
       window.dispatchEvent(new CustomEvent('detektum:landing', { detail }));
       if (Array.isArray(window.dataLayer)) window.dataLayer.push(detail);
       const stage = data.product || event;
-      if (!visit || sent.has(stage)) return;
-      sent.add(stage);
+      // Payment clicks are counted individually; the server deduplicates browsers per Moscow day.
+      if (!visit || (event !== 'landing_payment_click' && sent.has(stage))) return;
+      if (event !== 'landing_payment_click') sent.add(stage);
       // Only the first occurrence of each stage is counted. Never transmit the page URL or form fields.
       fetch('/api/player/demo-events', {
         method: 'POST',
@@ -136,6 +137,9 @@
     updateLinks();
     document.querySelectorAll('a[data-demo]').forEach(link => {
       link.addEventListener('click', () => track('landing_demo_click', { placement: link.dataset.demo }));
+    });
+    document.querySelectorAll('a[data-pay]').forEach(link => {
+      if (link.dataset.pay) link.addEventListener('click', () => track('landing_payment_click', { product: link.dataset.pay }));
     });
     track('landing_view');
   }

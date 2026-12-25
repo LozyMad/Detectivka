@@ -298,3 +298,52 @@ test('admin funnel controls request all history and validated custom dates', asy
   await flush();
   assert.match(b.calls.at(-1).url, /from=2026-11-01&to=2026-11-30$/);
 });
+
+
+test('payment clicks count all clicks and unique browsers per Moscow day, independently of first visits', async t => {
+  const { funnel, query, setNow } = await fixture(t);
+  const event = (product, who = visit) => funnel.record({ visit: who, event:'landing_payment_click', product });
+  assert.equal(await event('window-case'), false);
+  assert.equal(await event('borrowed-time'), true);
+  await event('borrowed-time');
+  await event('silence');
+  await event('silence', { ...visit, id:'b'.repeat(32) });
+  const firstDay = await funnel.report({ from:'2026-12-01', to:'2026-12-01' });
+  assert.deepEqual(firstDay.payment, {
+    all:{ clicks:4, visitors:2 }, 'borrowed-time':{ clicks:2, visitors:1 }, silence:{ clicks:2, visitors:2 },
+  });
+  assert.equal(firstDay.total.visits, 0);
+  setNow('2026-12-01T21:00:00Z');
+  await event('borrowed-time');
+  const secondDay = await funnel.report({ from:'2026-12-02', to:'2026-12-02' });
+  assert.deepEqual(secondDay.payment.all, { clicks:1, visitors:1 });
+  assert.deepEqual((await funnel.report('all')).payment.all, { clicks:5, visitors:3 });
+  setNow('2027-01-05T10:00:00Z');
+  await funnel.init();
+  assert.equal((await query('SELECT * FROM demo_payment_seen')).rows.length, 0);
+  assert.deepEqual((await funnel.report('all')).payment.all, { clicks:5, visitors:3 });
+  assert.deepEqual((await funnel.report(30)).payment.all, { clicks:0, visitors:0 });
+  assert.doesNotMatch(JSON.stringify((await funnel.report('all')).payment), /visitor_hash|visit_hash|account_id/);
+});
+
+test('each payment link click sends the case ID without changing the Telegram destination', async () => {
+  const b = browser(() => Promise.resolve(new Response('{}')));
+  const link = b.element('pay');
+  link.href = 'https://t.me/detektum';
+  link.dataset.pay = 'silence';
+  b.document.querySelectorAll = selector => selector === 'a[data-pay]' ? [link] : [];
+  b.window.location = { pathname: '/', origin:'https://example.test', search:'?utm_source=vk' };
+  Object.assign(b.sandbox,{location:b.window.location, innerWidth:390, crypto:require('node:crypto').webcrypto, CustomEvent:class{} });
+  b.window.dispatchEvent = () => {};
+  b.load('frontend/js/demo-attribution.js');
+  b.window.demoAttribution.track('landing_case_open', {product:'silence'});
+  link.emit('click');
+  link.emit('click');
+  await flush();
+  const events = b.calls.map(call => JSON.parse(call.options.body));
+  assert.equal(events.filter(event => event.event === 'landing_payment_click' && event.product === 'silence').length, 2);
+  assert.equal(link.href, 'https://t.me/detektum');
+  b.sandbox.localStorage.setItem('detektum.disableMetrics', '1');
+  link.emit('click');
+  assert.equal(b.calls.length, events.length);
+});

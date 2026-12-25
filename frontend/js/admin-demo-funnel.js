@@ -61,7 +61,13 @@
 
   const share = (value, visits) => visits ? (value / visits).toLocaleString('ru-RU', { style: 'percent', maximumFractionDigits: 1 }) : '—';
 
-  function render({ total, mature, devices, campaigns, placements }) {
+  function render({ total, mature, devices, campaigns, placements, payment }) {
+    if (payment) {
+      table('Нажатия «Оплатить»', ['Дело', 'Нажатия', 'Посетители (по дням)'],
+        [['Все дела', 'all'], ['Время взаймы', 'borrowed-time'], ['Ставка на молчание', 'silence']]
+          .map(([label, id]) => [label, payment[id]?.clicks, payment[id]?.visitors]));
+      report.append(element('p', 'Это переходы в Telegram, не покупки. Повторные нажатия считаются отдельно; посетитель определяется по браузеру один раз за день, а за период суммируются дневные итоги (по Москве).'));
+    }
     if (!total.visits) {
       status.textContent = 'За этот период ещё нет данных.';
       return;

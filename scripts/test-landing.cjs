@@ -133,3 +133,18 @@ test('cabinet link selects login or cabinet before rendering an intermediate pag
   assert.equal(await cabinetEntryDestination('temporarily-unavailable', () => failure(503)), '/profile');
   for (const html of [home, guide]) assert.match(html, /href="\/api\/player\/open-cabinet"/);
 });
+
+
+test('both paid cases lead directly to Telegram in cards and details', () => {
+  const links = [...home.matchAll(/<a\b[^>]*data-pay="([^"]+)"[^>]*>Оплатить<\/a>/g)];
+  assert.equal(links.length, 4);
+  for (const product of ['borrowed-time', 'silence']) {
+    assert.equal(links.filter(([, value]) => value === product).length, 2);
+  }
+  for (const [link] of links) {
+    assert.match(link, /href="https:\/\/t\.me\/detektum"/);
+    assert.match(link, /rel="noopener noreferrer"/);
+  }
+  assert.doesNotMatch(home, /Онлайн-оплата скоро/);
+  assert.match(read('js/demo-attribution.js'), /landing_payment_click/);
+});

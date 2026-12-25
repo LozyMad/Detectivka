@@ -6,6 +6,7 @@ const RETENTION = 30 * DAY;
 const MOSCOW_OFFSET = 3 * 60 * 60 * 1000;
 const devices = new Set(['mobile', 'tablet', 'desktop']);
 const placements = new Set(['hero', 'sticky', 'together', 'card', 'case', 'checkout', 'start', 'final']);
+const paidProducts = new Set(['borrowed-time', 'silence']);
 const tags = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
 const stages = new Map([
   ['landing_view', null],
@@ -93,6 +94,9 @@ function createDemoFunnel({ query, transaction, postgres = false, now = Date.now
         await q('LOCK TABLE demo_funnel_daily IN EXCLUSIVE MODE');
         await q('LOCK TABLE demo_visits IN SHARE ROW EXCLUSIVE MODE');
       }
+      // Keep only short-lived, day-scoped browser fingerprints for click deduplication.
+      // Daily anonymous counts remain available permanently.
+      await q('DELETE FROM demo_payment_seen WHERE day_msk < $1', [moscowDay(before)]);
       const { rows: oldest } = await q('SELECT MIN(visited_at) AS first_visit, COUNT(*) AS visits FROM demo_visits WHERE visited_at < $1', [new Date(before).toISOString()]);
       if (!oldest[0]?.first_visit) return;
       const first = timestamp(oldest[0].first_visit);
@@ -129,14 +133,55 @@ function createDemoFunnel({ query, transaction, postgres = false, now = Date.now
       account_id TEXT UNIQUE REFERENCES player_accounts(id) ON DELETE SET NULL
     )`);
     await query('CREATE TABLE IF NOT EXISTS demo_funnel_daily (day_msk TEXT PRIMARY KEY, summary TEXT NOT NULL)');
+    await query(`CREATE TABLE IF NOT EXISTS demo_payment_daily (
+      day_msk TEXT NOT NULL, product TEXT NOT NULL, clicks INTEGER NOT NULL,
+      visitors INTEGER NOT NULL, PRIMARY KEY (day_msk, product)
+    )`);
+    await query(`CREATE TABLE IF NOT EXISTS demo_payment_seen (
+      day_msk TEXT NOT NULL, product TEXT NOT NULL, visitor_hash TEXT NOT NULL,
+      PRIMARY KEY (day_msk, product, visitor_hash)
+    )`);
     await query('CREATE INDEX IF NOT EXISTS idx_demo_visits_time ON demo_visits(visited_at)');
     await query('CREATE INDEX IF NOT EXISTS idx_demo_trip_time ON visit_attempts(room_id, user_id, attempted_at)');
     await prune();
   }
 
+  async function recordPaymentClick(key, product) {
+    if (!paidProducts.has(product)) return false;
+    const day = moscowDay(now());
+    // Different days cannot be linked using the stored digest alone.
+    const dailyKey = createHash('sha256').update(day + ':' + key).digest('hex');
+    await transaction(async q => {
+      for (const label of ['all', product]) {
+        const { rows } = await q(`INSERT INTO demo_payment_seen (day_msk, product, visitor_hash)
+          VALUES ($1, $2, $3) ON CONFLICT(day_msk, product, visitor_hash) DO NOTHING
+          RETURNING visitor_hash`, [day, label, dailyKey]);
+        await q(`INSERT INTO demo_payment_daily (day_msk, product, clicks, visitors)
+          VALUES ($1, $2, 1, $3) ON CONFLICT(day_msk, product) DO UPDATE SET
+          clicks=demo_payment_daily.clicks+1, visitors=demo_payment_daily.visitors+excluded.visitors`,
+          [day, label, rows.length ? 1 : 0]);
+      }
+    });
+    return true;
+  }
+
+  async function paymentReport(q, range, end) {
+    // Report whole Moscow days, including today, instead of attributing clicks
+    // to the date of the person's first visit.
+    const from = range.archiveFrom || moscowDay(end - (range.days - 1) * DAY);
+    const until = range.archiveUntil || moscowDay(end + DAY);
+    const { rows } = await q(`SELECT product, SUM(clicks) AS clicks, SUM(visitors) AS visitors
+      FROM demo_payment_daily WHERE day_msk >= $1 AND day_msk < $2 GROUP BY product`, [from, until]);
+    return Object.fromEntries(['all', ...paidProducts].map(product => {
+      const row = rows.find(row => row.product === product);
+      return [product, { clicks: Number(row?.clicks || 0), visitors: Number(row?.visitors || 0) }];
+    }));
+  }
+
   async function record({ visit, event, product, placement } = {}) {
     const key = visitKey(visit);
     if (!key) return false;
+    if (event === 'landing_payment_click') return recordPaymentClick(key, product);
     let column = stages.get(event);
     if (event === 'landing_case_open') {
       if (product === 'window-case') column = 'demo_details_at';
@@ -197,13 +242,14 @@ function createDemoFunnel({ query, transaction, postgres = false, now = Date.now
       // Otherwise a concurrent cleanup could make a day's counts disappear or double.
       if (postgres) await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
       const live = summarize(await selectRows(q, range.start, range.before), range.days, end);
-      if (!range.includeArchive) return live;
+      const payment = await paymentReport(q, range, end);
+      if (!range.includeArchive) return { ...live, payment };
       const { rows } = await q(
         'SELECT summary FROM demo_funnel_daily WHERE day_msk >= $1 AND day_msk < $2 ORDER BY day_msk',
         [range.archiveFrom, range.archiveUntil]);
       const merged = mergeSummaries([...rows.map(row => JSON.parse(row.summary)), live], range.days);
       if (range.from) Object.assign(merged, { from: range.from, to: range.to });
-      return merged;
+      return { ...merged, payment };
     });
   }
 
