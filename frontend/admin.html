@@ -11,7 +11,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="css/style.css?v=7" rel="stylesheet">
     <link href="css/admin-players.css?v=1" rel="stylesheet">
-    <link href="css/admin-demo-funnel.css" rel="stylesheet">
+    <link href="css/admin-demo-funnel.css?v=dashboard1" rel="stylesheet">
     <link href="css/houses.css?v=archive1" rel="stylesheet">
     <link href="css/player-scoring.css?v=1" rel="stylesheet">
     <style>
@@ -561,6 +561,7 @@
         <a class="nav-link" href="#games" data-ws-nav="games"><i class="fas fa-door-open" aria-hidden="true"></i>Игры</a>
         <a class="nav-link" href="#results" data-ws-nav="results"><i class="fas fa-clipboard-check" aria-hidden="true"></i>Результаты</a>
         <a class="nav-link" href="#players" data-ws-nav="players"><i class="fas fa-user-secret" aria-hidden="true"></i>Игроки</a>
+        <a class="nav-link" href="#analytics" data-ws-nav="analytics" data-ws-super hidden><i class="fas fa-chart-bar" aria-hidden="true"></i>Статистика</a>
         <a class="nav-link" href="#cases" data-ws-nav="cases"><i class="fas fa-folder-open" aria-hidden="true"></i>Дела</a>
         <a class="nav-link" href="#enquiries" data-ws-nav="enquiries" data-ws-super hidden><i class="fas fa-inbox" aria-hidden="true"></i>Заявки<span id="enquiriesBadge" class="enquiries-nav-badge" hidden>0</span></a>
         <a class="nav-link" href="#access" data-ws-nav="access" data-ws-super hidden><i class="fas fa-key" aria-hidden="true"></i>Доступы</a>
@@ -614,9 +615,8 @@
     <div id="reviews" class="review-layout"><div id="review-list" class="review-list">Загружаем игры…</div><div id="review-detail" class="review-detail"><p class="muted">Выберите комнату для проверки.</p></div></div>
 </section>
 
-                <section id="playerManagement-tab" class="tab-content player-admin" style="display:none" data-no-persist aria-labelledby="playerManagementTitle">
- <details id="demo-funnel" data-ws-super hidden>
-   <summary>От лендинга до старта демо</summary>
+<section id="analytics-tab" class="tab-content" style="display:none" data-no-persist aria-labelledby="wsPageTitle">
+ <div id="demo-funnel" data-ws-super hidden>
    <div class="funnel-controls">
      <label>Первый визит за
        <select aria-label="Период первого визита">
@@ -636,7 +636,10 @@
    </div>
    <p role="status" aria-live="polite"></p>
    <div class="funnel-report"></div>
- </details>
+ </div>
+</section>
+
+                <section id="playerManagement-tab" class="tab-content player-admin" style="display:none" data-no-persist aria-labelledby="playerManagementTitle">
  <div id="paWorkspace" data-no-persist>
  <div class="pa-heading"><div><h3 id="playerManagementTitle">Игроки</h3></div><button type="button" class="btn btn-outline-primary" id="paRefresh">Обновить</button></div>
  <div class="pa-filters"><label>Поиск<input id="paSearch" class="form-control" type="search" maxlength="160" placeholder="Имя или email игрока" autocomplete="off"></label></div>
@@ -1817,9 +1820,9 @@
             </form>
         </div></div>
     </div>
-    <script src="js/admin.js?v=case-feedback1"></script>
+    <script src="js/admin.js?v=dashboard1"></script>
     <script src="js/admin-players.js?v=presence1"></script>
-    <script src="js/admin-demo-funnel.js?v=20261225-paid-details"></script>
+    <script src="js/admin-demo-funnel.js?v=dashboard1"></script>
     <script src="js/admin-houses.js?v=workspace2"></script>
     <script src="js/admin-enquiries.js?v=2"></script>
     <script src="js/backup.js?v=workspace2"></script>
@@ -1827,7 +1830,7 @@
     <script src="js/internet-cafe-admin.js?v=3"></script>
     <script src="js/persist-inputs.js"></script>
     <script src="js/admin-case-feedback.js?v=1"></script>
-    <script src="js/admin-workspace.js?v=first-paint1"></script>
+    <script src="js/admin-workspace.js?v=dashboard1"></script>
     
     <script>
         // Функции для управления сайдбаром

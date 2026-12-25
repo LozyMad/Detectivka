@@ -66,7 +66,7 @@ function createDemoFunnel({ query, transaction, postgres = false, now = Date.now
     const { rows } = await q(
       `SELECT v.visit_hash, v.visited_at, v.device, v.utm_source, v.utm_medium, v.utm_campaign,
          v.utm_content, v.utm_term, v.placement, v.clicked_at, v.catalog_at, v.demo_details_at,
-         v.paid_details_at, v.form_at, v.auth_kind, v.guest_at, v.newspaper_at, v.faq_at,
+         v.paid_details_at, v.form_at, v.auth_at, v.auth_kind, v.guest_at, v.newspaper_at, v.faq_at,
          CASE WHEN r.id IS NOT NULL THEN g.created_at END AS room_created_at,
          r.game_start_time AS started_at, a.completed_at,
          CASE WHEN r.game_start_time IS NOT NULL THEN (
@@ -249,9 +249,15 @@ function createDemoFunnel({ query, transaction, postgres = false, now = Date.now
       const paidActions = await paymentReport(q, range, end);
       if (!range.includeArchive) return { ...live, ...paidActions };
       const { rows } = await q(
-        'SELECT summary FROM demo_funnel_daily WHERE day_msk >= $1 AND day_msk < $2 ORDER BY day_msk',
+        'SELECT day_msk, summary FROM demo_funnel_daily WHERE day_msk >= $1 AND day_msk < $2 ORDER BY day_msk',
         [range.archiveFrom, range.archiveUntil]);
-      const merged = mergeSummaries([...rows.map(row => JSON.parse(row.summary)), live], range.days);
+      const archived = rows.map(row => {
+        const summary = JSON.parse(row.summary);
+        // Older summaries have no ordered transitions, but retain daily totals.
+        const { visits, starts = 0 } = summary.total;
+        return { ...summary, daily: [{ date: row.day_msk, visits, starts }] };
+      });
+      const merged = mergeSummaries([...archived, live], range.days);
       if (range.from) Object.assign(merged, { from: range.from, to: range.to });
       return { ...merged, ...paidActions };
     });
@@ -273,8 +279,14 @@ function summarize(rows, days, end) {
     const first = timestamp(row.visited_at);
     const withinWindow = date => timestamp(date) >= first && timestamp(date) <= Math.min(end, first + WINDOW);
     if (!visitors.has(row.visit_hash)) {
+      const clicked = withinWindow(row.clicked_at);
       visitors.set(row.visit_hash, {
         row,
+        funnel: {
+          visits: true, clicks: clicked,
+          accounts: clicked && withinWindow(row.auth_at) && timestamp(row.auth_at) >= timestamp(row.clicked_at),
+          rooms: false, starts: false,
+        },
         flags: {
           visits: true, catalog: !!row.catalog_at, newspaper: !!row.newspaper_at, faq: !!row.faq_at,
           paid_details: !!row.paid_details_at, demo_details: !!row.demo_details_at,
@@ -285,11 +297,14 @@ function summarize(rows, days, end) {
         mature: first + WINDOW <= end,
       });
     }
-    const { flags } = visitors.get(row.visit_hash);
+    const { flags, funnel } = visitors.get(row.visit_hash);
     if (!withinWindow(row.room_created_at)) continue;
     flags.rooms = true;
+    const afterAccount = funnel.accounts && timestamp(row.room_created_at) >= timestamp(row.auth_at);
+    funnel.rooms ||= afterAccount;
     if (!withinWindow(row.started_at)) continue;
     flags.starts = true;
+    funnel.starts ||= afterAccount && timestamp(row.started_at) >= timestamp(row.room_created_at);
     // SQLite records trips at second precision.
     const trip = timestamp(row.trip_at);
     flags.first_trips ||= trip >= Math.floor(timestamp(row.started_at) / 1000) * 1000 &&
@@ -299,6 +314,8 @@ function summarize(rows, days, end) {
 
   const total = { visits: 0 };
   const mature = { visits: 0 };
+  const funnel = { visits: 0, clicks: 0, accounts: 0, rooms: 0, starts: 0 };
+  const daily = new Map();
   const devices = new Map(), placements = new Map(), campaigns = new Map();
   function count(target, flags) {
     for (const [name, value] of Object.entries(flags)) target[name] = (target[name] || 0) + Number(value);
@@ -308,20 +325,26 @@ function summarize(rows, days, end) {
     if (!map.has(id)) map.set(id, labels);
     count(map.get(id), flags);
   }
-  for (const { row, flags, mature: settled } of visitors.values()) {
+  for (const { row, flags, funnel: path, mature: settled } of visitors.values()) {
     count(total, flags);
+    count(funnel, path);
+    const date = moscowDay(timestamp(row.visited_at));
+    if (!daily.has(date)) daily.set(date, { date, visits: 0, starts: 0 });
+    count(daily.get(date), { visits: true, starts: flags.starts });
     if (settled) count(mature, flags);
     group(devices, { device: row.device }, flags);
     if (row.placement) group(placements, { placement: row.placement }, flags);
     group(campaigns, Object.fromEntries(tags.map(tag => [tag, row[tag]])), flags);
   }
   const ranked = map => Array.from(map.values()).sort((a, b) => b.visits - a.visits);
-  return { days, window_days: 7, total, mature, devices: ranked(devices), placements: ranked(placements), campaigns: ranked(campaigns) };
+  return { days, window_days: 7, total, mature, funnel, daily: [...daily.values()], devices: ranked(devices), placements: ranked(placements), campaigns: ranked(campaigns) };
 }
 
 function mergeSummaries(summaries, days) {
   const total = { visits: 0 };
   const mature = { visits: 0 };
+  const funnel = { visits: 0, clicks: 0, accounts: 0, rooms: 0, starts: 0 };
+  const daily = new Map();
   const grouping = { devices: { labels: ['device'], rows: new Map() },
     placements: { labels: ['placement'], rows: new Map() },
     campaigns: { labels: tags, rows: new Map() } };
@@ -333,6 +356,11 @@ function mergeSummaries(summaries, days) {
   for (const summary of summaries) {
     addCounts(total, summary.total);
     addCounts(mature, summary.mature);
+    if (summary.funnel) addCounts(funnel, summary.funnel);
+    for (const day of summary.daily) {
+      if (!daily.has(day.date)) daily.set(day.date, { date: day.date });
+      addCounts(daily.get(day.date), day);
+    }
     for (const [group, { labels, rows }] of Object.entries(grouping)) {
       for (const data of summary[group]) {
         const groupLabels = Object.fromEntries(labels.map(label => [label, data[label]]));
@@ -343,7 +371,7 @@ function mergeSummaries(summaries, days) {
     }
   }
   const ranked = rows => [...rows.values()].sort((a, b) => b.visits - a.visits);
-  return { days, window_days: 7, total, mature,
+  return { days, window_days: 7, total, mature, funnel, daily: [...daily.values()],
     devices: ranked(grouping.devices.rows), placements: ranked(grouping.placements.rows), campaigns: ranked(grouping.campaigns.rows) };
 }
 

@@ -69,6 +69,8 @@ test('first touch survives retries, late delivery and a switch to login', async 
   await funnel.prune();
   assert.equal((await query('SELECT * FROM demo_visits')).rows.length, 0);
   const archived = await funnel.report('all');
+  assert.deepEqual(archived.funnel, { visits:1, clicks:1, accounts:1, rooms:0, starts:0 });
+  assert.deepEqual(archived.daily, [{ date:'2026-12-01', visits:1, starts:0 }]);
   assert.deepEqual(archived.total, report.total);
   assert.deepEqual(archived.mature, report.total);
   assert.deepEqual(archived.devices, report.devices);
@@ -145,6 +147,7 @@ test('migration archives only complete Moscow days without changing the rolling 
   const beforeArchive = await funnel.report('all');
   const rolling = await funnel.report(30);
   assert.equal(beforeArchive.total.visits, 2);
+  assert.deepEqual(beforeArchive.funnel, { visits:2, clicks:2, accounts:2, rooms:1, starts:1 });
   assert.equal(rolling.total.visits, 1);
   assert.equal(rolling.total.returning, 1);
 
@@ -257,7 +260,6 @@ test('admin funnel controls request all history and validated custom dates', asy
   const b = browser(() => new Response(JSON.stringify({ total:{ visits:0 }, mature:{ visits:0 }, devices:[], campaigns:[], placements:[] })));
   b.clock.now = Date.parse('2026-12-24T21:30:00Z');
   const panel = b.element('demo-funnel');
-  panel.open = true;
   panel.hidden = false;
   const select = b.element('period');
   const from = b.element('from');
@@ -271,7 +273,7 @@ test('admin funnel controls request all history and validated custom dates', asy
   panel.querySelector = selector => selectors.get(selector);
   select.value = '30';
   b.load('frontend/js/admin-demo-funnel.js');
-  panel.emit('toggle');
+  b.run('window.adminDemoFunnel.load()');
   await flush();
   assert.match(b.calls.at(-1).url, /days=30$/);
   select.value = 'all';

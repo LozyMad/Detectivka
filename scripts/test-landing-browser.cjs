@@ -244,11 +244,11 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     assert.equal(await phone.evaluate(el => el.validity.valueMissing), true);
     await phone.fill('+12025550101');
     await page.click('[type=submit]');
-    await page.waitForSelector('.next-investigation [data-action=new-game]');
+    await page.waitForSelector('.library-feature [data-action=new-game]');
     assert.equal(new URL(page.url()).hash, '');
-    assert.ok(await inView(page, '.next-investigation [data-action=new-game]'));
+    assert.ok(await inView(page, '.library-feature [data-action=new-game]'));
     assert.equal((await stats()).total.starts, 0);
-    await page.click('.next-investigation [data-action=new-game]');
+    await page.click('.library-feature [data-action=new-game]');
     await page.waitForSelector('[data-form=new-game]');
     assert.equal(await page.inputValue('[name=product_id]:checked'), 'window-case');
     await page.fill('[name=team_name]','Команда проверки');
@@ -273,12 +273,13 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
       assert.equal(result.status(), 200);
     }
     await page.goto('/register?demo=window-case');
-    await page.waitForSelector('.active-game [data-action=enter]');
+    await page.waitForSelector('.library-feature [data-action=enter]');
     const report = await stats();
     for (const key of ['visits','demo_clicks','demo_details','paid_details','registration_views','registrations','rooms','guests','starts']) {
       assert.equal(report.total[key],1,key);
     }
     assert.equal(report.total.first_trips,0);
+    assert.deepEqual(report.funnel, {visits:1,clicks:1,accounts:1,rooms:1,starts:1});
     assert.equal(report.total.completions,0);
     assert.equal(report.campaigns[0].utm_source,'vk');
     assert.equal(report.placements[0].placement,'hero');
@@ -288,22 +289,30 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
   });
   await t.test('superadmin panel loads, changes the period and recovers after a failed request', async () => {
     const page = await newPage(1366,768,1);
-    const markup = await fs.readFile(path.join(__dirname, '../frontend/admin.html'),'utf8');
-    const panel = markup.match(/<details id="demo-funnel"[^>]*>[\s\S]*?<\/details>/)[0];
-    // Load the real panel and the network layer without initializing the rest of the admin workspace.
-    await page.route('**/report-preview',route => route.fulfill({contentType:'text/html',body:
-      `<html lang="ru"><link rel="stylesheet" href="/css/admin-demo-funnel.css"><body>${panel}
-        <script src="/js/game-network.js"></script><script src="/js/admin-demo-funnel.js"></script></body></html>`}));
+    // The isolated server only implements the player API.
+    await page.route(requestUrl => requestUrl.origin !== url, route => route.abort());
+    await page.route('**/api/**', route => route.request().url().includes('/demo-funnel?')
+      ? route.fallback()
+      : route.fulfill({json:{rooms:[],scenarios:[],users:[],players:[],items:[],total:0,houses:[]}}));
+    await page.route('**/report-preview', route => route.fulfill({contentType:'text/html',body:'<title>Отчёт</title>'}));
     await page.goto('/report-preview');
-    assert.equal(await page.isVisible('#demo-funnel'),false);
     await page.evaluate(token => {
       localStorage.setItem('token',token);
-      document.getElementById('demo-funnel').hidden=false;
+      localStorage.setItem('user',JSON.stringify({id:1,is_admin:true,admin_level:'super_admin'}));
     },admin);
-    await page.click('#demo-funnel summary');
-    await page.getByText('Первый экран', {exact:true}).waitFor();
-    assert.equal(await page.locator('#demo-funnel table').count(),4);
+    await page.goto('/admin.html#players');
+    await page.waitForSelector('#playerManagement-tab');
+    assert.equal(await page.isVisible('#demo-funnel'),false);
+    await page.click('[data-ws-nav=analytics]');
+    await page.waitForSelector('.funnel-chart');
+    assert.equal(await page.locator('.funnel-track').count(),5);
+    await page.click('.funnel-switch button:nth-child(2)');
     assert.match(await page.textContent('.funnel-report'), /vk \/ social \/ trial/);
+    await page.click('.funnel-switch button:nth-child(3)');
+    await page.getByText('Первый экран', {exact:true}).waitFor();
+    assert.equal(await page.locator('#demo-funnel table').count(),3);
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
     const changed = page.waitForResponse(r => r.url().endsWith('demo-funnel?days=14'));
     await page.selectOption('#demo-funnel select','14');
     assert.equal((await changed).status(),200);
@@ -312,7 +321,7 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     await page.click('#demo-funnel button');
     await page.getByText(/Не удалось загрузить отчёт/).waitFor();
     await page.click('#demo-funnel button');
-    await page.getByText('Первый экран',{exact:true}).waitFor();
+    await page.waitForSelector('.funnel-chart');
     await page.close();
   });
   assert.deepEqual(errors, []);

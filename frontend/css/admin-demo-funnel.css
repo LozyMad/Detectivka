@@ -1,41 +1,183 @@
 #demo-funnel {
-  margin-bottom: 20px;
-  padding: 14px 18px;
-  color: inherit;
-  border: 1px solid var(--pa-border);
-  border-radius: 8px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-#demo-funnel summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-#demo-funnel .funnel-controls {
+#demo-funnel .funnel-controls,
+#demo-funnel .funnel-switch,
+#demo-funnel .funnel-legend,
+#demo-funnel .funnel-axis {
   display: flex;
   gap: 12px;
   align-items: center;
   flex-wrap: wrap;
-  margin-block: 16px;
 }
-#demo-funnel select, #demo-funnel input[type=date] {
+#demo-funnel .funnel-controls,
+#demo-funnel .funnel-axis { justify-content: space-between; }
+#demo-funnel input[type=date],
+#demo-funnel select,
+#demo-funnel .funnel-switch button {
   font: inherit;
   color: inherit;
-  background: transparent;
-  border: 1px solid var(--pa-border);
-  border-radius: 4px;
-  padding: 4px 8px;
+  background: var(--ws-panel);
+  border: 1px solid var(--ws-line);
+  border-radius: 6px;
+  padding: 9px 12px;
 }
-#demo-funnel .funnel-dates { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; }
-#demo-funnel .funnel-dates[hidden] { display: none; }
-#demo-funnel option { color: #24211d; background: #fff; }
-#demo-funnel p { font-size: 14px; margin-block: 12px; }
-#demo-funnel .funnel-scroll { overflow: auto; max-height: 340px; margin-block: 12px 20px; }
-#demo-funnel table { width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
-#demo-funnel th, #demo-funnel td {
-  border-bottom: 1px solid var(--pa-border);
-  padding: 9px 10px;
+#demo-funnel select { margin-left: 6px; }
+#demo-funnel .funnel-switch button[aria-pressed=true] {
+  background: #382315;
+  color: #ffd3aa;
+  border-color: #8a5735;
+}
+#demo-funnel [role=status],
+#demo-funnel small,
+#demo-funnel th,
+#demo-funnel .funnel-axis {
+  color: var(--ws-muted);
+  font-size: 13px;
+}
+#demo-funnel p { margin: 14px 0; }
+#demo-funnel .funnel-report,
+#demo-funnel .funnel-metrics,
+#demo-funnel .funnel-charts {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+#demo-funnel .funnel-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#demo-funnel .funnel-charts { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+#demo-funnel .funnel-card {
+  padding: 20px;
+  background: var(--ws-panel);
+  border: 1px solid var(--ws-line);
+  border-radius: 10px;
+}
+#demo-funnel h2 { font-size: 19px; margin: 0 0 18px; }
+#demo-funnel .funnel-metrics strong {
+  display: block;
+  margin: 6px 0;
+  font-size: 32px;
+  line-height: 1.25;
+  font-weight: 650;
+}
+#demo-funnel .funnel-metrics .funnel-card:last-child {
+  background: #261b13;
+  border-color: #765137;
+}
+#demo-funnel .funnel-metrics .funnel-card:last-child strong,
+#demo-funnel .funnel-loss { color: var(--ws-gold); }
+#demo-funnel ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#demo-funnel li {
+  display: grid;
+  grid-template-columns: 1fr minmax(136px, auto);
+  align-items: center;
+  gap: 3px 12px;
+  margin: 0 0 13px;
+}
+#demo-funnel li strong { font-size: 17px; }
+#demo-funnel li strong,
+#demo-funnel li small { text-align: right; }
+#demo-funnel .funnel-track {
+  background: var(--ws-raised);
+  border-radius: 4px;
+  overflow: hidden;
+}
+#demo-funnel .funnel-track div { background: #e48c50; height: 12px; }
+#demo-funnel .funnel-legend span::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 7px;
+  border-radius: 2px;
+  background: #e48c50;
+}
+#demo-funnel .funnel-legend span:last-child::before,
+#demo-funnel .funnel-chart span:last-child { background: #79c4b1; }
+#demo-funnel .funnel-chart {
+  display: flex;
+  height: 185px;
+  margin: 18px 0 5px;
+  border-bottom: 1px solid var(--ws-line);
+  background: repeating-linear-gradient(to top, transparent 0, transparent calc(25% - 1px), var(--ws-line) 25%);
+}
+#demo-funnel .funnel-chart button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 1px;
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+#demo-funnel .funnel-chart button:is(:hover, :focus) { background: #ffffff10; }
+#demo-funnel .funnel-chart span {
+  width: 35%;
+  max-width: 20px;
+  background: #e48c50;
+  border-radius: 2px 2px 0 0;
+}
+#demo-funnel .funnel-switch { margin-bottom: 14px; }
+#demo-funnel .funnel-scroll { overflow: auto; }
+#demo-funnel .funnel-switch + div .funnel-scroll { max-height: 440px; }
+#demo-funnel table { width: 100%; }
+#demo-funnel th,
+#demo-funnel td {
+  border-bottom: 1px solid var(--ws-line);
+  padding: 10px;
   text-align: right;
   white-space: nowrap;
 }
-#demo-funnel :is(th,td):first-child { text-align: left; min-width: 120px; white-space: normal; }
-#demo-funnel caption { caption-side: top; font-weight: 600; color: inherit; }
+#demo-funnel th { position: sticky; top: 0; background: var(--ws-panel); }
+#demo-funnel :is(th,td):first-child {
+  text-align: left;
+  min-width: 135px;
+  white-space: normal;
+  padding-left: 0;
+}
+@media (max-width: 1250px) {
+  #demo-funnel .funnel-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #demo-funnel .funnel-charts { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  #demo-funnel .funnel-card { padding: 14px; }
+  #demo-funnel .funnel-metrics { gap: 8px; font-size: 13px; }
+  #demo-funnel .funnel-metrics strong { font-size: 24px; }
+  #demo-funnel .funnel-switch { gap: 6px; }
+  #demo-funnel .funnel-switch button { font-size: 13px; padding: 7px 9px; }
+  #demo-funnel .funnel-chart { height: 140px; }
+  #demo-funnel .funnel-switch + div .funnel-scroll { max-height: none; }
+  #demo-funnel table,
+  #demo-funnel tbody { display: block; }
+  #demo-funnel thead { position: absolute; clip-path: inset(100%); }
+  #demo-funnel tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 10px 0;
+    border-bottom: 1px solid var(--ws-line);
+  }
+  #demo-funnel td { padding: 4px 0; border: 0; text-align: left; }
+  #demo-funnel td:first-child { grid-column: 1 / -1; font-weight: 650; }
+  #demo-funnel td:not(:first-child)::before {
+    display: block;
+    content: attr(data-label);
+    color: var(--ws-muted);
+    font-size: 12px;
+  }
+}
+
+#demo-funnel .funnel-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+#demo-funnel input[type=date] { max-width: 100%; }
+#demo-funnel .funnel-chart span { min-height: 0; }
