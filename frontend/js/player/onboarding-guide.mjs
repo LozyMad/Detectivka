@@ -5,36 +5,63 @@ const steps = [
   { title:'Подробнее о деле', target:'details', corner:'bottom', text:'За этой кнопкой описание дела. Когда будете готовы, создайте игровую комнату.', button:'Открыть досье', done:true },
 ];
 
-export function createGuide(window, getDetails, getCard, openDossier, onDismiss, startStep = 0) {
+export const mobileIntroQuery='(max-width:760px), (pointer:coarse) and (max-width:1100px) and (max-height:500px)';
+
+export function createGuide(window, getDetails, getCard, openDossier, onDismiss, startStep = 0, onFirstAdvance = ()=>{}) {
   const d=window.document;
   const panel=d.createElement('aside');
   panel.className='player-guide guide-d';
   panel.setAttribute('aria-labelledby','player-guide-title');
-  panel.innerHTML=`<img class="player-guide__portrait" src="/assets/home/detective-onboarding.png?v=1" alt="" width="1393" height="1129">
+  panel.innerHTML=`<img class="player-guide__portrait" src="/assets/home/detective-onboarding.webp?v=2" alt="" width="1024" height="830">
   <div class="player-guide__body"><p class="player-guide__label"><span></span></p><h2 id="player-guide-title"></h2>
   <p class="player-guide__speech" aria-live="polite"></p>
   <div class="player-guide__actions"><button type="button" class="player-guide__next"></button><button type="button" class="player-guide__skip"></button></div></div>
   <button type="button" class="player-guide__close" aria-label="Скрыть приветствие">×</button>`;
-  const next=panel.querySelector('.player-guide__next'), skip=panel.querySelector('.player-guide__skip');
+  const next=panel.querySelector('.player-guide__next'), skip=panel.querySelector('.player-guide__skip'), close=panel.querySelector('.player-guide__close');
   let step=startStep, highlighted, raf=0, active=true;
 
   const layout=d.querySelector('.cabinet-layout');
   const rail=d.createElement('div');
   rail.className='player-guide-rail';
   const sceneMedia=window.matchMedia('(min-width:761px) and (min-height:500px)');
-  let introScene=false;
+  const mobileMedia=window.matchMedia(mobileIntroQuery);
+  let mode='', mobileIntro;
+  function releaseMobile(){
+    if(!mobileIntro)return;
+    if(mobileIntro.open)mobileIntro.close();
+    mobileIntro.remove();mobileIntro=undefined;
+  }
   function mount(){
-    const centered=step===0&&sceneMedia.matches;
-    if(centered===introScene&&panel.isConnected)return;
-    introScene=centered;
-    if(centered){
+    const nextMode=step===0&&mobileMedia.matches?'mobile':step===0&&sceneMedia.matches?'intro':'rail';
+    if(nextMode===mode&&panel.isConnected)return;
+    mode=nextMode;
+    const locked=mode==='mobile';
+    skip.hidden=locked;close.hidden=locked;
+    panel.classList.toggle('guide-d-intro',mode==='intro');
+    if(locked){
       rail.remove();layout.classList.remove('has-player-guide');
-      panel.classList.add('guide-d-intro');d.body.append(panel);
+      mobileIntro=d.createElement('dialog');
+      mobileIntro.className='player-guide-mobile-intro';
+      mobileIntro.setAttribute('aria-labelledby','player-guide-title');
+      mobileIntro.setAttribute('aria-describedby','player-guide-intro-speech');
+      mobileIntro.setAttribute('aria-modal','true');
+      panel.querySelector('.player-guide__speech').id='player-guide-intro-speech';
+      // Native modal makes the background inert, including keyboard/assistive
+      // technology. Escape/backdrop must not dismiss this first step.
+      mobileIntro.addEventListener('cancel',event=>event.preventDefault());
+      mobileIntro.append(panel);d.body.append(mobileIntro);mobileIntro.showModal();
+      next.focus({preventScroll:true});
     }else{
-      panel.classList.remove('guide-d-intro');rail.append(panel);
-      layout.classList.add('has-player-guide');
-      layout.insertBefore(rail,layout.querySelector('.cabinet-workspace'));
-      if(step>0)panel.classList.add('guide-d-context');
+      releaseMobile();
+      if(mode==='intro'){
+        rail.remove();layout.classList.remove('has-player-guide');
+        d.body.append(panel);
+      }else{
+        rail.append(panel);
+        layout.classList.add('has-player-guide');
+        layout.insertBefore(rail,layout.querySelector('.cabinet-workspace'));
+        if(step>0)panel.classList.add('guide-d-context');
+      }
     }
   }
   mount();
@@ -45,7 +72,7 @@ export function createGuide(window, getDetails, getCard, openDossier, onDismiss,
   function place(){
     if(!active)return;
     mount();
-    if(introScene)return;
+    if(mode!=='rail')return;
     const details=getDetails();
     const target=steps[step].target==='library'
       ? d.querySelector('.cabinet-nav [href="/profile"]')
@@ -68,9 +95,15 @@ export function createGuide(window, getDetails, getCard, openDossier, onDismiss,
   const ro=typeof window.ResizeObserver==='function'?new window.ResizeObserver(schedule):null;
   ro?.observe(panel);
   ro?.observe(layout);
-  function clear(){active=false;if(raf)window.cancelAnimationFrame(raf);ro?.disconnect();window.removeEventListener('resize',schedule);window.removeEventListener('scroll',schedule);d.removeEventListener('keydown',escape);highlighted?.classList.remove('player-guide-target');panel.remove();rail.remove();layout.classList.remove('has-player-guide');}
+  function clear(){active=false;if(raf)window.cancelAnimationFrame(raf);ro?.disconnect();window.removeEventListener('resize',schedule);window.removeEventListener('scroll',schedule);d.removeEventListener('keydown',escape);highlighted?.classList.remove('player-guide-target');releaseMobile();panel.remove();rail.remove();layout.classList.remove('has-player-guide');}
   function dismiss(focus=true){const hadFocus=panel.contains(d.activeElement);clear();onDismiss();if(focus&&hadFocus)getDetails()?.focus({preventScroll:true});}
-  function escape(event){if(event.key==='Escape'&&!d.querySelector('dialog[open]'))dismiss();}
+  function escape(event){
+    if(mode==='mobile'){
+      if(event.key==='Escape'||event.key==='Tab'){event.preventDefault();next.focus({preventScroll:true});}
+      return;
+    }
+    if(event.key==='Escape'&&!d.querySelector('dialog[open]'))dismiss();
+  }
   function paint(){
     const s=steps[step];
     panel.dataset.step=String(step+1);
@@ -81,9 +114,9 @@ export function createGuide(window, getDetails, getCard, openDossier, onDismiss,
     skip.textContent='Пропустить';
     place();
   }
-  next.onclick=()=>{const s=steps[step];if(s.done){dismiss(false);openDossier();return;}step++;paint();next.focus({preventScroll:true});};
-  skip.onclick=()=>dismiss();
-  panel.querySelector('.player-guide__close').onclick=()=>dismiss();
+  next.onclick=()=>{const s=steps[step];if(s.done){dismiss(false);openDossier();return;}if(step===0)onFirstAdvance();step++;paint();next.focus({preventScroll:true});};
+  skip.onclick=()=>{if(mode!=='mobile')dismiss();};
+  close.onclick=()=>{if(mode!=='mobile')dismiss();};
   d.addEventListener('keydown',escape);window.addEventListener('resize',schedule);window.addEventListener('scroll',schedule,{passive:true});
   paint();panel.classList.add('guide-ready');
   return {clear,step:()=>step,isCurrent:()=>panel.isConnected&&layout===d.querySelector('.cabinet-layout')};

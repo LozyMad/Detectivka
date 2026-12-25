@@ -14,7 +14,7 @@ import {
   gameActions,
 } from './rooms.mjs?v=cabinet20261219';
 import { button, escape, field, statuses, time } from './ui.mjs';
-import { createOnboarding, markNewPlayer } from './onboarding.mjs?v=20261225-onboarding1';
+import { createOnboarding, markNewPlayer, clearPendingNewPlayer } from './onboarding.mjs?v=20261225-mobile-intro2';
 
 export function startPlayer(window) {
   const { document, location } = window;
@@ -654,6 +654,7 @@ export function startPlayer(window) {
         account = response.account;
         const next = demoRequested ? demoProfilePath : safeNext(params.get('next'));
         if(kind==='register')markNewPlayer(window,account?.id,next,params);
+        else clearPendingNewPlayer(window);
         location.href = next;
         break;
       }

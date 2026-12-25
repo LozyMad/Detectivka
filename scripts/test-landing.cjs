@@ -33,6 +33,8 @@ function references(file) {
     }
   } else {
     for (const [, value] of source.matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)['"]([^'"]+)['"]/g)) links.push(value);
+    // Check literal image sources in dynamically rendered local templates too.
+    for (const [, value] of source.matchAll(/\b(?:src|poster)=["'](\/assets\/[^"'$\s]+)["']/g)) links.push(value);
   }
   return links;
 }

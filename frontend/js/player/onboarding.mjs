@@ -1,9 +1,16 @@
-import { createGuide } from './onboarding-guide.mjs?v=20261225-onboarding1';
+import { createGuide, mobileIntroQuery } from './onboarding-guide.mjs?v=20261225-mobile-intro2';
 
 const pendingKey='detektum.onboarding.pending.v1';
+export function clearPendingNewPlayer(window) {
+  try{window.sessionStorage.removeItem(pendingKey);}catch{}
+}
+function consumeFor(window,id){
+  try{if(window.sessionStorage.getItem(pendingKey)===id)clearPendingNewPlayer(window);}catch{}
+}
 
 // The marker is written only after a successful ordinary registration. It is
-// consumed at the first eligible cabinet paint and never uploaded or shared.
+// consumed at first desktop paint or the first required phone CTA, and never
+// uploaded or shared. The same-tab mobile marker survives a reload before CTA.
 export function markNewPlayer(window, accountId, destination, params) {
   try {
     const next=new URL(destination,window.location.origin);
@@ -66,17 +73,17 @@ export function createOnboarding(window, openDossier) {
     try{
       const marker=window.sessionStorage.getItem(pendingKey);
       fresh=marker===id;
-      if(marker)window.sessionStorage.removeItem(pendingKey);
+      if(marker&&(!fresh||!window.matchMedia?.(mobileIntroQuery)?.matches))clearPendingNewPlayer(window);
     }catch{}
     const replay=replayId===id;
     replayId=undefined;
-    if(!replay&&(!fresh||hasGames||!getDetails()))return;
+    if(!replay&&(!fresh||hasGames||!getDetails())){if(fresh)consumeFor(window,id);return;}
     start(id,0,replay);
   }
   function start(id,step=0,manual=false){
     ownerId=id;manualReplay=manual;
     if(manual)ensureDetails();
-    guide=createGuide(window,getDetails,getCard,openDossier,()=>{clearTemporary();guide=undefined;ownerId=undefined;manualReplay=false;},step);
+    guide=createGuide(window,getDetails,getCard,openDossier,()=>{consumeFor(window,id);clearTemporary();guide=undefined;ownerId=undefined;manualReplay=false;},step,()=>consumeFor(window,id));
   }
   return {display,clear,requestReplay};
 }

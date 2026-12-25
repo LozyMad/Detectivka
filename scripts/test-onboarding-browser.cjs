@@ -53,16 +53,24 @@ test('production-mode player welcome and manual witness replay', {timeout:180000
       assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=width&&b.y+b.height<=height,'guide fits '+width+'x'+height);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       const intro=step===1&&width>=761&&height>=500;
+      const mobileIntro=step===1&&width<=760;
       assert.equal(await guide.evaluate(el=>el.classList.contains('guide-d-intro')),intro);
-      if(!intro)assert.equal(await page.evaluate(()=>{
+      assert.equal(await page.locator('.player-guide-mobile-intro[open]').count(),mobileIntro?1:0);
+      if(!intro&&!mobileIntro)assert.equal(await page.evaluate(()=>{
         const a=document.querySelector('.player-guide').getBoundingClientRect();
         return [...document.querySelectorAll('.player-header,.cabinet-nav,.cabinet-workspace,.library-feature,.section-heading')].filter(e=>e.getClientRects().length).every(e=>{
           const r=e.getBoundingClientRect();return Math.max(0,Math.min(a.right,r.right)-Math.max(a.left,r.left))*Math.max(0,Math.min(a.bottom,r.bottom)-Math.max(a.top,r.top))===0;
         });
       }),true,'no overlap '+width);
       await guide.locator('.player-guide__next').click({trial:true});
-      await guide.locator('.player-guide__skip').click({trial:true});
-      await guide.locator('.player-guide__close').click({trial:true});
+      if(mobileIntro){
+        assert.ok(await guide.locator('.player-guide__skip').isHidden());
+        assert.ok(await guide.locator('.player-guide__close').isHidden());
+      }else{
+        await guide.locator('.player-guide__skip').click({trial:true});
+        await guide.locator('.player-guide__close').click({trial:true});
+      }
+      assert.equal(await guide.locator('img').evaluate(img=>img.complete&&img.naturalWidth===1024&&img.currentSrc.includes('.webp?v=2')),true);
       if(process.env.ONBOARDING_SCREENSHOTS)
         await page.screenshot({path:path.join(process.env.ONBOARDING_SCREENSHOTS,'onboarding-production-'+width+'-step'+step+'.png')});
     }
@@ -140,6 +148,71 @@ test('production-mode player welcome and manual witness replay', {timeout:180000
   await register(otherPage,'other@onboarding.test','/register?next=%2Fcatalog');
   await otherPage.waitForURL('**/catalog');await otherPage.goto('/profile');await otherPage.waitForSelector('.library-feature');
   assert.equal(await otherPage.locator('.player-guide').count(),0);
+
+  // Actual phone registration, not just a desktop browser resized to a phone.
+  // Native modal blocks background, Escape, taps outside and focus navigation.
+  const phone=await browser.newContext({baseURL:url,viewport:{width:320,height:568},
+    isMobile:true,hasTouch:true,deviceScaleFactor:3,reducedMotion:'reduce',extraHTTPHeaders:{DNT:'1'}});
+  t.after(()=>phone.close());
+  const phonePage=await phone.newPage();
+  phonePage.on('pageerror',err=>errors.push(err.message));
+  await register(phonePage,'phone@onboarding.test');
+  const phoneGuide=phonePage.locator('.player-guide');
+  const locked=phonePage.locator('.player-guide-mobile-intro[open]');
+  await locked.waitFor();
+  assert.equal(await locked.getAttribute('aria-modal'),'true');
+  assert.equal(await locked.getByRole('button',{name:'С чего начать'}).count(),1);
+  assert.equal(await locked.getByRole('button',{name:'Пропустить'}).count(),0);
+  assert.equal(await locked.getByRole('button',{name:'Скрыть приветствие'}).count(),0);
+  const initialUrl=phonePage.url();
+  await phonePage.reload();await locked.waitFor();
+  assert.equal(await phoneGuide.getAttribute('data-step'),'1');
+  await phonePage.keyboard.press('Escape');
+  await phonePage.keyboard.press('Tab');
+  assert.equal(await phonePage.evaluate(()=>document.activeElement?.textContent),'С чего начать');
+  await phonePage.keyboard.press('Shift+Tab');
+  assert.equal(await phonePage.evaluate(()=>document.activeElement?.textContent),'С чего начать');
+  await phonePage.mouse.click(4,4);
+  assert.equal(await locked.count(),1);
+  assert.equal(phonePage.url(),initialUrl);
+  const bg=phonePage.locator('.cabinet-nav a[href="/history"]');
+  await assert.rejects(bg.click({trial:true,timeout:300}));
+  assert.equal(await phoneGuide.getAttribute('data-step'),'1');
+  for(const viewport of [{width:320,height:568},{width:390,height:844},{width:844,height:390},{width:568,height:320}]){
+    await phonePage.setViewportSize(viewport);
+    await phonePage.waitForTimeout(100);
+    assert.equal(await locked.count(),1);
+    const modalBounds=await locked.boundingBox();
+    assert.ok(modalBounds.x>=0&&modalBounds.y>=0&&modalBounds.x+modalBounds.width<=viewport.width&&modalBounds.y+modalBounds.height<=viewport.height);
+    await locked.getByRole('button',{name:'С чего начать'}).click({trial:true});
+    if(process.env.ONBOARDING_SCREENSHOTS)await phonePage.screenshot({path:path.join(process.env.ONBOARDING_SCREENSHOTS,'mobile-intro-'+viewport.width+'x'+viewport.height+'.png')});
+  }
+  await phonePage.setViewportSize({width:320,height:568});
+  await phonePage.addStyleTag({content:'.player-guide-mobile-intro h2{font-size:38px!important}.player-guide-mobile-intro .player-guide__speech{font-size:24px!important}.player-guide-mobile-intro .player-guide__next{font-size:24px!important}'});
+  await locked.getByRole('button',{name:'С чего начать'}).click({trial:true});
+  assert.equal(await locked.evaluate(d=>d.scrollHeight>d.clientHeight),true);
+  await locked.getByRole('button',{name:'С чего начать'}).click();
+  assert.equal(await locked.count(),0);
+  assert.equal(await phoneGuide.getAttribute('data-step'),'2');
+  assert.equal(await phonePage.evaluate(()=>sessionStorage.getItem('detektum.onboarding.pending.v1')),null);
+  await phonePage.reload();await phonePage.waitForSelector('.library-feature');
+  assert.equal(await phoneGuide.count(),0);
+  await phonePage.locator('#my-library [data-action=case][data-id=window-case]').first().click();
+  await phonePage.getByRole('dialog').getByRole('button',{name:'Повторить онбординг'}).click();
+  await locked.waitFor();await locked.getByRole('button',{name:'С чего начать'}).click();
+  await phoneGuide.getByRole('button',{name:'Пропустить'}).click();
+  assert.equal(await phoneGuide.count(),0);
+  await phonePage.locator('#my-library [data-action=case][data-id=window-case]').first().click();
+  await phonePage.getByRole('dialog').getByRole('button',{name:'Повторить онбординг'}).click();
+  await locked.waitFor();
+  await locked.getByRole('button',{name:'С чего начать'}).click();
+  await phoneGuide.getByRole('button',{name:'Как начать?'}).click();
+  await phoneGuide.getByRole('button',{name:'Открыть досье'}).click();
+  await phonePage.getByRole('dialog').getByRole('button',{name:'Повторить онбординг'}).waitFor();
+  assert.equal((await(await phone.request.get('/api/player/profile')).json()).games.length,0);
+  await phonePage.keyboard.press('Escape');
+  await phonePage.reload();await phonePage.waitForSelector('.library-feature');
+  assert.equal(await phoneGuide.count(),0);
 
   const anon=await context(), anonPage=await anon.newPage();
   await anonPage.goto('/catalog');await anonPage.locator('[data-action=case][data-id=window-case]').first().click();

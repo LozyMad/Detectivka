@@ -79,3 +79,41 @@
 .player-onboarding-replay:hover,.player-onboarding-replay:focus-visible{color:#f4d0b1;border-color:#e4a77b;}
 .player-onboarding-replay[hidden]{display:none!important;}
 .player-onboarding-replay{margin-bottom:12px;}
+
+
+/* On a phone, the first greeting is a real modal scene. Subsequent cards use
+   the same existing in-flow rail. Scroll only inside the modal on short screens. */
+html:has(.player-guide-mobile-intro[open]) {overflow:hidden;}
+.player-workspace dialog.player-guide-mobile-intro {
+  position:fixed;inset:0;margin:auto;box-sizing:border-box;
+  width:min(440px,calc(100% - 28px));height:max-content;
+  max-height:calc(100dvh - 28px);padding:0;overflow:auto;overscroll-behavior:contain;
+  border:1px solid #995a3f;border-radius:16px;background:#211814;
+  box-shadow:0 25px 100px #0f0907cc;color:#f6e8df;
+}
+.player-workspace dialog.player-guide-mobile-intro::backdrop {background:#100a07d9;backdrop-filter:blur(4px);}
+.player-guide-mobile-intro .player-guide {
+  display:flex;flex-direction:column;align-items:center;text-align:center;width:100%;max-width:none;
+  padding:22px 18px;gap:12px;border:0;border-radius:15px;box-shadow:none;
+  background:radial-gradient(ellipse at 50% 25%,#633622 0%,#332018 38%,transparent 73%),#211814;
+}
+.player-guide-mobile-intro .player-guide__portrait {
+  width:min(100%,290px);max-height:min(32dvh,230px);object-fit:contain;background:none;
+  filter:drop-shadow(0 10px 24px #15100da6);
+}
+.player-guide-mobile-intro .player-guide__label {font-size:12px;margin:0 0 8px;}
+.player-guide-mobile-intro h2 {font-size:clamp(23px,6.6vw,32px);line-height:1.15;margin-bottom:12px;}
+.player-guide-mobile-intro .player-guide__speech {font-size:16px;line-height:1.5;}
+.player-guide-mobile-intro .player-guide__actions {justify-content:center;margin-top:18px;}
+.player-guide-mobile-intro .player-guide__next {padding:12px 24px;font-size:16px!important;}
+.player-guide-mobile-intro .player-guide__close[hidden] {display:none!important;}
+@media (min-width:560px) and (max-height:500px) {
+  .player-workspace dialog.player-guide-mobile-intro {width:min(720px,calc(100% - 28px));}
+  .player-guide-mobile-intro .player-guide {
+    display:grid;grid-template-columns:minmax(125px,36%) minmax(0,1fr);
+    gap:18px;text-align:left;padding:18px 22px;
+  }
+  .player-guide-mobile-intro .player-guide__portrait {width:100%;max-height:min(68dvh,260px);}
+  .player-guide-mobile-intro h2 {font-size:clamp(23px,3.8vw,32px);}
+  .player-guide-mobile-intro .player-guide__actions {justify-content:flex-start;}
+}
