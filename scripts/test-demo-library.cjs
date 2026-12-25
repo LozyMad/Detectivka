@@ -168,6 +168,33 @@ test('a completed unreviewed case prompts a private review; cancelled and review
  assert.equal(libraryFeature({products:[demo],games:[{...game,feedback:{rating:5}}]}).kind,'discover');
 });
 
+test('completed Witness always opens the dossier for another play and leaves results in history', async()=>{
+ const {library,caseDetails}=await import('../frontend/js/player/library.mjs');
+ const game={id:'played',product_id:demo.id,title:demo.title,state:'finished',game_start_time:'2026-12-19T10:00:00Z'};
+ const paid={...demo,id:'silence',title:'Ставка на молчание',price:2000};
+ for(const attempts_left of [0,2]){
+  const product={...demo,attempts_left};const data={products:[product],games:[game]};
+  const html=library(data,false);
+  assert.match(html,/data-action="rate-case" data-id="played">Оценить дело<.*data-action="case" data-id="window-case">Сыграть ещё раз</);
+  assert.doesNotMatch(html,/Посмотреть результат/);
+  const reviewed=library({...data,games:[{...game,feedback:{rating:5}}]},false);
+  assert.match(reviewed,/data-action="case" data-id="window-case">Сыграть ещё раз</);
+  assert.doesNotMatch(reviewed,/Оценить дело/);
+  const details=caseDetails(product,[],account);
+  if(attempts_left===0){
+   assert.match(details,/Попытки закончились/);assert.doesNotMatch(details,/data-action="new-game"/);
+  }else assert.match(details,/data-action="new-game" data-id="window-case">Создать комнату</);
+  for(const state of ['pending','running','paused']){
+   const current={...game,id:'current',state};
+   const active=library({...data,games:[current,game]},false);
+   assert.match(active,/data-action="enter" data-id="current"/);
+   assert.doesNotMatch(active,/Сыграть ещё раз/);
+  }
+ }
+ const paidHtml=library({products:[paid],games:[{...game,title:paid.title,product_id:paid.id}]},false);
+ assert.match(paidHtml,/Посмотреть результат/);assert.doesNotMatch(paidHtml,/Сыграть ещё раз/);
+});
+
 test('the current case appears once by default and remains reachable when filtering the library', async()=>{
  const {renderLibrary}=await import('../frontend/js/player/library.mjs');
  const b=browser();const game={id:'same-room',product_id:demo.id,title:demo.title,team_name:'Команда',state:'paused',is_owner:true};

@@ -52,7 +52,9 @@ function featureCard(feature, demoRequested) {
     label = 'Расследование завершено'; title = game.title;
     note = 'Как вам дело? Оценка и пара слов помогут нам сделать следующие истории лучше.';
     primary = button('Оценить дело', 'rate-case', game.id);
-    secondary = button('Посмотреть результат', 'result', game.id, true);
+    secondary = p?.id === demoId && p.owned
+      ? button('Сыграть ещё раз', 'case', p.id, true)
+      : button('Посмотреть результат', 'result', game.id, true);
   } else if (kind === 'start') {
     label = feature.first ? 'Начните своё первое расследование' : 'Следующая история в вашей библиотеке';
     title = p.title; note = p.description;
@@ -80,13 +82,16 @@ function libraryCard(p, games) {
   const { room, completed, action } = caseState(p, games);
   const state = room ? (room.state === 'paused' ? 'На паузе' : room.state === 'pending' ? 'Комната готова' : 'В процессе')
     : completed ? 'Пройдено' : p.price === 0 ? 'Демо · бесплатно' : '';
-  const needsReview = completed && !completed.feedback;
-  const mainAction = needsReview ? button('Оценить дело', 'rate-case', completed.id) : action;
+  const witnessReplay = p.id === demoId && completed && !room;
+  const needsReview = completed && !completed.feedback && !(p.id === demoId && room);
+  const replay = witnessReplay ? button('Сыграть ещё раз', 'case', p.id, true) : '';
+  const mainAction = needsReview ? button('Оценить дело', 'rate-case', completed.id) : replay || action;
+  const secondary = needsReview ? replay || button('Результат', 'result', completed.id, true) : '';
   const reviewStatus = completed?.feedback ? '<span class="tile-review-saved">Спасибо за отзыв</span>' : '';
   return `<article class="library-tile">
     <button class="tile-cover" type="button" data-action="case" data-id="${escape(p.id)}" aria-label="О деле «${escape(p.title)}»"><img src="${escape(p.cover)}" alt="" loading="lazy"></button>
     <div class="tile-content"><span class="tile-state">${state}</span><h3><button class="case-title-button" type="button" data-action="case" data-id="${escape(p.id)}">${escape(p.title)}</button></h3>
-      ${caseMeta(p)}<div class="tile-actions">${mainAction}${needsReview ? button('Результат', 'result', completed.id, true) : ''}</div>${reviewStatus}
+      ${caseMeta(p)}<div class="tile-actions">${mainAction}${secondary}</div>${reviewStatus}
     </div>
   </article>`;
 }

@@ -155,3 +155,17 @@ test('only paid case details link to Telegram; cards open the descriptions', () 
   assert.doesNotMatch(home, /Онлайн-оплата скоро/);
   assert.match(read('js/demo-attribution.js'), /landing_payment_click/);
 });
+
+test('player footer documents are accessible through a native closed disclosure', () => {
+  const page = read('player.html');
+  const disclosure = page.match(/<details class="footer-documents">([\s\S]*?)<\/details>/);
+  assert.ok(disclosure, 'Footer disclosure must be closed by default');
+  assert.match(disclosure[1], /<summary>[^<]+<\/summary>/);
+  for (const link of ['/player-privacy.html','/player-terms.html','/player-purchase-terms.html','/admin-login']) {
+    assert.ok(disclosure[1].includes('href="' + link + '"'), link);
+  }
+  const auth = read('js/player/auth.mjs');
+  assert.match(auth, /name="accept_terms" required/);
+  assert.match(auth, /name="accept_personal" required/);
+  assert.match(auth, /href="\/player-consent\.html"/);
+});

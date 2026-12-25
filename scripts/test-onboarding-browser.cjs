@@ -157,16 +157,16 @@ test('production-mode player welcome and manual witness replay', {timeout:180000
   assert.equal(await guest.locator('.player-guide').count(),0);
   assert.equal(await guest.locator('.player-onboarding-replay').count(),0);
   // Existing player with the featured witness pending, then completed/exhausted.
-  async function replayFeaturedWitness(expectedState,temporaryExpected=true){
+  async function replayFeaturedWitness(expectedState,temporaryExpected=true,featureExpected=true){
     await page.goto('/catalog');
     await page.locator('[data-action=case][data-id=window-case]').first().click();
     await page.getByRole('dialog').getByRole('button',{name:'Повторить онбординг'}).click();
     await page.waitForURL('**/profile');await guide.waitFor();
     assert.equal(await page.locator('[data-onboarding-temporary]').count(),temporaryExpected?1:0);
     await guide.getByRole('button',{name:'С чего начать'}).click();
-    assert.equal(await page.locator(temporaryExpected?'.library-feature.player-guide-target':'.library-tile.player-guide-target').count(),1);
+    assert.equal(await page.locator(featureExpected?'.library-feature.player-guide-target':'.library-tile.player-guide-target').count(),1);
     await guide.getByRole('button',{name:'Как начать?'}).click();
-    assert.equal(await page.locator(temporaryExpected?'[data-onboarding-temporary].player-guide-target':'.library-tile [data-action=case].player-guide-target').count(),1);
+    assert.equal(await page.locator(temporaryExpected?'[data-onboarding-temporary].player-guide-target':featureExpected?'.library-feature [data-action=case].player-guide-target':'.library-tile [data-action=case].player-guide-target').count(),1);
     await guide.getByRole('button',{name:'Открыть досье'}).click();
     await page.getByRole('dialog').getByRole('button',{name:'Повторить онбординг'}).waitFor();
     assert.equal(await page.locator('[data-onboarding-temporary]').count(),0);
@@ -195,9 +195,46 @@ test('production-mode player welcome and manual witness replay', {timeout:180000
   }finally{await new Promise((resolve,reject)=>conn.close(e=>e?reject(e):resolve()));}
   const exhausted=await(await main.request.get('/api/player/profile')).json();
   assert.equal(exhausted.products.find(p=>p.id==='window-case').attempts_left,0);
-  await replayFeaturedWitness('finished');
+  await replayFeaturedWitness('finished',false);
+  // Both desktop and mobile have an explicit, neutral-coloured replay button.
+  async function checkReplay(attemptsLeft,reviewed=false){
+    for(const viewport of [{width:1366,height:900},{width:390,height:844},{width:320,height:568}]){
+      await page.setViewportSize(viewport);
+      await page.goto('/profile');await page.waitForSelector('.library-feature');
+      const replay=page.locator('#my-library').getByRole('button',{name:'Сыграть ещё раз'});
+      await replay.waitFor();
+      const bounds=await replay.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=viewport.width);
+      assert.equal(await page.locator('#my-library').getByRole('button',{name:'Оценить дело',exact:true}).count(),reviewed?0:1);
+      if(!reviewed)assert.equal(await replay.evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(242, 238, 229)');
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      if(process.env.ONBOARDING_SCREENSHOTS)await page.screenshot({path:path.join(process.env.ONBOARDING_SCREENSHOTS,'witness-replay-'+attemptsLeft+'-'+reviewed+'-'+viewport.width+'.png'),fullPage:true});
+      await replay.click();
+      await dialog.getByRole('button',{name:'Повторить онбординг'}).waitFor();
+      assert.equal(await dialog.getByRole('button',{name:'Создать комнату'}).count(),attemptsLeft?1:0);
+      if(!attemptsLeft)assert.match(await dialog.innerText(),/Попытки закончились/);
+      if(process.env.ONBOARDING_SCREENSHOTS)await page.screenshot({path:path.join(process.env.ONBOARDING_SCREENSHOTS,'witness-dossier-'+attemptsLeft+'-'+reviewed+'-'+viewport.width+'.png'),fullPage:true});
+      const profile=await (await main.request.get('/api/player/profile')).json();
+      assert.equal(profile.games.length,1);assert.equal(profile.games[0].state,'finished');
+      assert.equal(profile.products.find(p=>p.id==='window-case').attempts_left,attemptsLeft);
+      await page.keyboard.press('Escape');
+      await page.locator('.cabinet-nav a[href="/history"]').click();
+      await page.locator('.history-entry [data-action=result]').waitFor();
+      assert.equal(await page.locator('.history-entry [data-action=result][data-id="'+room.id+'"]').count(),1);
+      assert.equal(await page.locator('#toast').innerText(),'');
+    }
+  }
+  await checkReplay(0);
+  const rejected=await main.request.post('/api/player/games',{data:{product_id:'window-case',team_name:'Лимит',request_key:randomUUID()}});
+  assert.equal(rejected.status(),409);
+  assert.match(await rejected.text(),/Все попытки/);
+  // Restore two unused attempts within the isolated test DB and test same dossier.
+  const reopened=new sqlite3.Database(db);
+  try{await new Promise((resolve,reject)=>reopened.run('DELETE FROM player_attempts WHERE account_id=? AND product_id=? AND run_id<>?',[ownerId,'window-case',room.id],e=>e?reject(e):resolve()));}
+  finally{await new Promise((resolve,reject)=>reopened.close(e=>e?reject(e):resolve()));}
+  await checkReplay(2);
   const feedback=await main.request.post('/api/player/games/'+room.id+'/feedback',{data:{rating:5,comment:'Тест',discovery_source:'Тест'}});
   assert.equal(feedback.status(),200);
-  await replayFeaturedWitness('finished',false);
+  await replayFeaturedWitness('finished',false,false);
+  await checkReplay(2,true);
   assert.deepEqual(errors,[]);
 });

@@ -604,7 +604,9 @@ body:not(.cabinet-page) .footer-cabinet-help { display: none; }
 .registration-page .header-inner > nav { display: none; }
 .registration-page .brand { display: inline-flex; gap: 10px; align-items: center; font-size: 26px; letter-spacing: .12em; }
 .registration-page .brand::after { content: ''; width: 6px; height: 24px; background: var(--accent); }
-.registration-page .header-end { margin-left: auto; }
+.registration-page .header-end { margin-left: auto; flex: 0 0 auto; }
+.registration-page #account-nav { flex: 0 0 auto; max-width: none; }
+.registration-page #account-nav .button { white-space: nowrap; overflow-wrap: normal; max-width: none; }
 .registration-page .header-help { border-color: #1717163b; color: var(--text); }
 .registration-page .header-help:hover { background: #e4ded2; color: var(--text); }
 .registration-page .account-glyph { background: #e4ded2; color: #171716; }
@@ -637,11 +639,17 @@ body:not(.cabinet-page) .footer-cabinet-help { display: none; }
 .registration-page .player-footer { margin-top: 22px; border-color: var(--line-soft); color: var(--muted); }
 .registration-page .player-footer > .brand,.registration-page .player-footer > p,.registration-page .player-footer > div:first-of-type { display: none; }
 .registration-page .player-footer > div { margin-left: 0; }
+.player-workspace .footer-documents { min-width: 0; max-width: 100%; }
+.player-workspace .footer-documents summary { cursor: pointer; min-height: 44px; padding: 10px 0; overflow-wrap: break-word; }
+.player-workspace .footer-documents > div { gap: 8px 17px; margin-top: 6px; }
+.player-workspace .footer-documents a { overflow-wrap: anywhere; }
 @media (max-width:760px) {
   .registration-page .header-inner { min-height: 58px; gap: 12px; padding: 7px 0; }
   .registration-page .header-inner .brand { font-size: 23px; letter-spacing: .08em; }
   .registration-page .brand::after { height: 20px; width: 5px; }
-  .registration-page .header-end { gap: 8px; max-width: none; }
+  .registration-page .header-end { gap: 8px; max-width: 100%; }
+  .registration-page #account-nav { max-width: none; }
+  .registration-page #account-nav .button { min-width: max-content; }
   .registration-page .header-help { padding: 0 10px; min-height: 40px; }
   .registration-page .header-help span { display: none; }
   .registration-page #account-nav .button { min-height: 40px; padding: 8px 13px; }
@@ -659,3 +667,7 @@ body:not(.cabinet-page) .footer-cabinet-help { display: none; }
   .registration-page .registration-form .auth-links { margin-top: 12px; }
   .registration-page .player-footer { margin-top: 12px; padding-top: 14px; }
 }
+
+/* A completed Witness replay opens the dossier, not a new game. */
+.player-workspace .feature-review .feature-actions .button.secondary[data-action="case"][data-id="window-case"] { background: #f2eee5; color: #171716; }
+.player-workspace .feature-review .feature-actions .button.secondary[data-action="case"][data-id="window-case"]:hover { background: #e4ded2; color: #171716; }
