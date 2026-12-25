@@ -1,7 +1,7 @@
 import { waitingCabinet, completedCabinet } from './waiting-result.mjs?v=20261219-result2';
 import { showCaseFeedback } from './case-feedback.mjs?v=cabinet20261219';
 import { accountNav, authLinks, authPage, demoId, demoProfilePath } from './auth.mjs?v=cabinet20261219-centered5';
-import { bundles, caseDetails, purchaseInterest, catalog, checkout, renderCatalog, renderLibrary } from './library.mjs?v=cabinet20261219-centered5';
+import { bundles, caseDetails, purchaseInterest, catalog, checkout, renderCatalog, renderLibrary, libraryFeature } from './library.mjs?v=cabinet20261219-centered5';
 import { profile, renderHistory, historyPage, accountPage, accountStatistics, accountOrders, cabinetFrame } from './profile.mjs?v=cabinet20261219-centered5';
 import { markResultRead, resultNotice, resultPath } from './cabinet.mjs';
 import {
@@ -14,9 +14,11 @@ import {
   gameActions,
 } from './rooms.mjs?v=cabinet20261219';
 import { button, escape, field, statuses, time } from './ui.mjs';
+import { createOnboarding, markNewPlayer } from './onboarding.mjs?v=20261225-onboarding1';
 
 export function startPlayer(window) {
   const { document, location } = window;
+  const onboarding=createOnboarding(window,openWitnessDossier);
   document.body?.classList?.add('player-workspace');
   const content = document.getElementById('content');
   const dialog = document.getElementById('player-dialog');
@@ -56,6 +58,7 @@ export function startPlayer(window) {
 
   dialog.addEventListener('close', () => stopResultWatch?.());
   window.addEventListener('pagehide', () => {
+    onboarding.clear();
     stopResultWatch?.();
     stopRoomResultWatch?.();
     departed = true;
@@ -112,6 +115,8 @@ export function startPlayer(window) {
     });
   }
   function showDialog(title, body) {
+    onboarding.clear();
+    dialog.dataset.caseId='';
     stopResultWatch?.();
     dialog.classList.remove('result-dialog');
     dialog.dataset.team = '';
@@ -167,7 +172,10 @@ export function startPlayer(window) {
           : profile(data, demoRequested);
     if (route === '/history' && document.getElementById('history-body')) renderHistory(document, data.games, data.products);
     document.body.classList.add('cabinet-page');
-    if (route === '/profile') renderLibrary(document, data, libraryFilter, librarySearch);
+    if (route === '/profile') {
+      renderLibrary(document, data, libraryFilter, librarySearch);
+      onboarding.display({route,accountId:account?.id,params,hasGames:!!data.games.length,featuredWitness:libraryFeature(data).product?.id===demoId});
+    }
     updateClocks();
   }
 
@@ -208,6 +216,7 @@ export function startPlayer(window) {
   }
 
   function resetPrivateSection() {
+    onboarding.clear();
     sectionEpoch++;
     snapshots.clear();
     sectionRequests.clear();
@@ -225,6 +234,7 @@ export function startPlayer(window) {
     const expectedId = account.id;
     const epoch = ++sectionEpoch;
     route = path;
+    if(route!=='/profile')onboarding.clear();
     params = new URLSearchParams(location.search);
     demoRequested = [demoId, 'borrowed-time'].includes(params.get('demo'));
     links = authLinks(demoRequested, window.demoAttribution);
@@ -440,6 +450,17 @@ export function startPlayer(window) {
     });
   }
 
+  function showCaseDossier(item){
+    const canReplay=!!account?.id&&item.id===demoId;
+    const replay=canReplay?'<button class="player-onboarding-replay" type="button" data-action="replay-onboarding" data-id="window-case">Повторить онбординг</button>':'';
+    showDialog(item.title,replay+caseDetails(item,data.games,account));
+    if(canReplay)dialog.dataset.caseId=item.id;
+  }
+  function openWitnessDossier(){
+    const item=data?.products?.find(p=>p.id===demoId);
+    if(account?.id&&item)showCaseDossier(item);
+  }
+
   async function action(el) {
     const { action, id } = el.dataset;
     switch (action) {
@@ -491,7 +512,17 @@ export function startPlayer(window) {
         return showDialog('Завершить расследование?', finishForm(id));
       case 'case': {
         const item = data.products.find((p) => p.id === id);
-        if (item) showDialog(item.title, caseDetails(item, data.games, account));
+        if(item)showCaseDossier(item);
+        return;
+      }
+      case 'replay-onboarding': {
+        if(!account?.id||id!==demoId||!dialog.open||dialog.dataset.caseId!==demoId)return;
+        dialog.close();
+        el.remove();
+        onboarding.requestReplay(account.id);
+        libraryFilter='all';librarySearch='';
+        if(route==='/profile')paintProfile(data);
+        else if(!openSection('/profile'))onboarding.clear();
         return;
       }
       case 'purchase-interest': {
@@ -621,8 +652,9 @@ export function startPlayer(window) {
         if (window.demoAttribution?.visit) values.visit = window.demoAttribution.visit;
         const response = await api('/' + kind, values);
         account = response.account;
-        const next = safeNext(params.get('next'));
-        location.href = demoRequested ? demoProfilePath : next;
+        const next = demoRequested ? demoProfilePath : safeNext(params.get('next'));
+        if(kind==='register')markNewPlayer(window,account?.id,next,params);
+        location.href = next;
         break;
       }
       case 'forgot': {
@@ -938,6 +970,7 @@ export function startPlayer(window) {
         if (changed && !document.activeElement?.matches?.('input,select,textarea,button')) {
           content.innerHTML = profile(data, demoRequested);
           renderLibrary(document, data, libraryFilter, librarySearch);
+          onboarding.display({route,accountId:account?.id,params,hasGames:!!data.games.length,featuredWitness:libraryFeature(data).product?.id===demoId});
           updateClocks();
         } else {
           const notice = document.getElementById('result-notices');
@@ -1010,6 +1043,7 @@ export function startPlayer(window) {
     }
   });
   dialog.addEventListener('close', () => {
+    if(!dialog.open){dialog.dataset.caseId='';dialog.querySelector?.('.player-onboarding-replay')?.remove();}
     dialog.dataset.team = '';
     window.clearTimeout(teamTimer);
   });

@@ -245,6 +245,7 @@ test('landing, organizer and invited player in an isolated browser and SQLite da
     await phone.fill('+12025550101');
     await page.click('[type=submit]');
     await page.waitForSelector('.library-feature [data-action=new-game]');
+    await page.locator('.player-guide__skip').click();
     assert.equal(new URL(page.url()).hash, '');
     assert.ok(await inView(page, '.library-feature [data-action=new-game]'));
     assert.equal((await stats()).total.starts, 0);
