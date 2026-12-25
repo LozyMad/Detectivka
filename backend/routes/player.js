@@ -93,6 +93,7 @@ router.post('/room-presence', authenticateToken, wrap(async (req, res) => {
   let account = null;
   try { if (token(req)) account = await cabinet.authenticate(token(req)); }
   catch (error) { if (error.status !== 401) throw error; }
+  if(account)await require('../services/playerGuestArchive').createGuestRunArchive(require('../services/playerDatabase')).assertActive(account.id,identity.room_id);
   const member = account && (await require('../services/playerDatabase').query(
     'SELECT account_id FROM player_runs WHERE room_id=$1 AND account_id=$2', [identity.room_id, account.id]
   )).rows[0];

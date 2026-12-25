@@ -57,6 +57,15 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
       `CREATE INDEX IF NOT EXISTS idx_player_runs_room ON player_runs(room_id)`
     ];
     for (const sql of statements) await query(sql);
+    await query(`CREATE TABLE IF NOT EXISTS player_guest_run_archive (
+      run_id TEXT PRIMARY KEY REFERENCES player_runs(id), archived_at TEXT NOT NULL,
+      archived_by INTEGER NOT NULL, reason TEXT NOT NULL)`);
+    await query(`CREATE TABLE IF NOT EXISTS player_room_readiness (
+      room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      account_id TEXT NOT NULL REFERENCES player_accounts(id) ON DELETE CASCADE,
+      ready INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
+      PRIMARY KEY(room_id,account_id))`);
+    await feedbackService.init();
     await personal.init();
     await consents.init();
     await shared.init();
@@ -254,14 +263,16 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
     const team=teams[0];
     if(await houses.membership(team.room_id))fail(403,'Для агентства используйте ссылку игры от организатора');
     return transaction(async q=>{
-      const old=await one(q,'SELECT * FROM player_runs WHERE account_id=$1 AND room_id=$2',[accountId,team.room_id]);if(old)return old;
+      await q('UPDATE player_accounts SET updated_at=updated_at WHERE id=$1',[accountId]);
+      const old=await one(q,`SELECT g.*,x.archived_at FROM player_runs g LEFT JOIN player_guest_run_archive x ON x.run_id=g.id WHERE g.account_id=$1 AND g.room_id=$2`,[accountId,team.room_id]);
+      if(old){if(old.archived_at)fail(403,'Гостевое участие архивировано. Обратитесь к организатору');return old;}
       const product=await one(q,'SELECT p.id FROM player_products p JOIN rooms r ON r.scenario_id=p.scenario_id WHERE r.id=$1',[team.room_id]);
       const run={id:uuid(),account_id:accountId,product_id:product?.id||null,room_id:team.room_id,room_user_id:team.id,attempt_number:0,is_owner:0,request_key:uuid(),created_at:now()};
       await q('INSERT INTO player_runs (id,account_id,product_id,room_id,room_user_id,attempt_number,is_owner,request_key,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',Object.values(run));return run;
     });
   }
   async function ownRun(accountId,id,q=query) {
-    const run=await one(q,`SELECT g.*,r.state,r.scenario_id,r.name AS team_name,r.game_start_time,r.game_end_time,r.duration_seconds,r.paused_at FROM player_runs g JOIN rooms r ON r.id=g.room_id WHERE g.id=$1 AND g.account_id=$2`,[id,accountId]);
+    const run=await one(q,`SELECT g.*,r.state,r.scenario_id,r.name AS team_name,r.game_start_time,r.game_end_time,r.duration_seconds,r.paused_at FROM player_runs g JOIN rooms r ON r.id=g.room_id WHERE g.id=$1 AND g.account_id=$2 AND NOT EXISTS (SELECT 1 FROM player_guest_run_archive x WHERE x.run_id=g.id)`,[id,accountId]);
     if(!run) fail(404,'Игра не найдена');return run;
   }
   async function enter(accountId,id) {
@@ -330,7 +341,7 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
     });
   }
   async function history(accountId) {
-    const rows=(await query(`SELECT g.*,r.state,r.name AS team_name,r.scenario_id,r.duration_seconds,r.game_start_time,r.game_end_time,r.paused_at,p.title,p.max_attempts FROM player_runs g JOIN rooms r ON r.id=g.room_id LEFT JOIN player_products p ON p.id=g.product_id WHERE g.account_id=$1 ORDER BY g.created_at DESC`,[accountId])).rows;
+    const rows=(await query(`SELECT g.*,r.state,r.name AS team_name,r.scenario_id,r.duration_seconds,r.game_start_time,r.game_end_time,r.paused_at,p.title,p.max_attempts FROM player_runs g JOIN rooms r ON r.id=g.room_id LEFT JOIN player_products p ON p.id=g.product_id WHERE g.account_id=$1 AND NOT EXISTS (SELECT 1 FROM player_guest_run_archive x WHERE x.run_id=g.id) ORDER BY g.created_at DESC`,[accountId])).rows;
     for(const run of rows){
       const room=await roomSync(run.room_id);run.state=room.state;
       if(room.state==='finished'){
@@ -347,7 +358,7 @@ function createPlayerCabinet({ query, transaction, localMode = false, postgres =
   async function catalogGames(accountId) {
     const {rows}=await query(`SELECT g.id,g.product_id,g.is_owner,r.id AS room_id,r.state,r.is_test,r.game_start_time,r.name AS team_name,p.title
       FROM player_runs g JOIN rooms r ON r.id=g.room_id JOIN player_products p ON p.id=g.product_id
-      WHERE g.account_id=$1 AND p.published=1 ORDER BY g.created_at DESC`,[accountId]);
+      WHERE g.account_id=$1 AND p.published=1 AND NOT EXISTS (SELECT 1 FROM player_guest_run_archive x WHERE x.run_id=g.id) ORDER BY g.created_at DESC`,[accountId]);
     for (const row of rows) {
       // The catalog already settled the owner's rooms. A guest room can still have just expired.
       if (!row.is_owner && row.state!=='finished') row.state=(await roomSync(row.room_id))?.state??row.state;

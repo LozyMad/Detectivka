@@ -1,4 +1,5 @@
 'use strict';
+const {createGuestRunArchive}=require('./playerGuestArchive');
 const fail = (status, message) => { const error = new Error(message); error.status = status; throw error; };
 const now = () => new Date().toISOString();
 function createPlayerAdmin({query:rawQuery, transaction:rawTransaction, roomSync, remainingSeconds, finalizeRoom, scoring}) {
@@ -7,6 +8,7 @@ function createPlayerAdmin({query:rawQuery, transaction:rawTransaction, roomSync
   const execute=(q,sql,params=[])=>{const values=[];const mapped=sql.replace(/\$(\d+)/g,(_,n)=>{values.push(params[Number(n)-1]);return '$'+values.length;});return q(mapped,values);};
   const query=(sql,params)=>execute(rawQuery,sql,params);
   const transaction=work=>rawTransaction(q=>work((sql,params)=>execute(q,sql,params)));
+  const guestArchive=createGuestRunArchive({query});
   const one = async (q, sql, params=[]) => (await q(sql, params)).rows[0];
   const superAdmin = admin => admin?.is_admin && admin.admin_level === 'super_admin';
   const staff = admin => { if (!admin?.is_admin) fail(403, 'Нужны права организатора'); };
@@ -32,7 +34,7 @@ function createPlayerAdmin({query:rawQuery, transaction:rawTransaction, roomSync
   async function roomsForAccount(admin,id) {
     const rows=(await query(`SELECT r.id FROM rooms r JOIN player_runs g ON g.room_id=r.id WHERE g.account_id=$2 AND (${roomScope(admin)})`,[admin.id,id])).rows;
     for(const row of rows){const room=await roomSync(row.id);if(room?.state==='finished')await finalizeRoom(row.id);}
-    return (await query(`SELECT g.id AS run_id,g.product_id,g.attempt_number,g.is_owner,g.score,g.result_status,g.elapsed_seconds,r.id,r.name,r.state,r.is_shared,r.duration_seconds,r.game_end_time,r.paused_at,s.name AS title FROM player_runs g JOIN rooms r ON r.id=g.room_id JOIN scenarios s ON s.id=r.scenario_id WHERE g.account_id=$2 AND (${roomScope(admin)}) ORDER BY g.created_at DESC`,[admin.id,id])).rows.map(r=>({...r,remaining_seconds:remainingSeconds(r)}));
+    return (await query(`SELECT g.id AS run_id,g.product_id,g.attempt_number,g.is_owner,g.score,x.archived_at AS guest_archived_at,g.result_status,g.elapsed_seconds,r.id,r.name,r.state,r.is_shared,r.duration_seconds,r.game_end_time,r.paused_at,s.name AS title FROM player_runs g JOIN rooms r ON r.id=g.room_id JOIN scenarios s ON s.id=r.scenario_id LEFT JOIN player_guest_run_archive x ON x.run_id=g.id WHERE g.account_id=$2 AND (${roomScope(admin)}) ORDER BY g.created_at DESC`,[admin.id,id])).rows.map(r=>({...r,remaining_seconds:remainingSeconds(r)}));
   }
   // Attribution is optional and limited to super-admin; the archive never contains account IDs.
   async function withRegistrationSources(admin,accounts) {
@@ -82,8 +84,9 @@ function createPlayerAdmin({query:rawQuery, transaction:rawTransaction, roomSync
     const room = await roomIdentity(admin,id);
     const { rows } = await query(`SELECT a.id,a.username,g.is_owner
       FROM player_runs g JOIN player_accounts a ON a.id=g.account_id
-      WHERE g.room_id=$1 ORDER BY g.is_owner DESC,g.created_at,g.id`, [id]);
-    return require('./roomPresence').presence.summary(id, rows, room.state==='finished');
+      WHERE g.room_id=$1 AND NOT EXISTS (SELECT 1 FROM player_guest_run_archive x WHERE x.run_id=g.id) ORDER BY g.is_owner DESC,g.created_at,g.id`, [id]);
+    const archived=(await query('SELECT g.account_id FROM player_runs g JOIN player_guest_run_archive x ON x.run_id=g.id WHERE g.room_id=$1',[id])).rows;
+    return require('./roomPresence').presence.summary(id, rows, room.state==='finished', new Set(archived.map(r=>r.account_id)));
   }
   async function room(admin,id) {
     await roomIdentity(admin,id);await roomSync(id);await finalizeRoom(id);
@@ -117,6 +120,42 @@ function createPlayerAdmin({query:rawQuery, transaction:rawTransaction, roomSync
     const result=await work();
     await q('INSERT INTO player_admin_audit (id,admin_id,admin_name,action,account_id,room_id,reason,payload,result,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[key,admin.id,admin.username||String(admin.id),action,accountId||null,roomId||null,reason,encoded,JSON.stringify(result),now()]);
     return result;
+  }
+  async function previewGuestArchive(admin,id) {
+    superOnly(admin);
+    if(!await one(query,'SELECT id FROM player_accounts WHERE id=$1',[id]))fail(404,'Игрок не найден');
+    return guestArchive.preview(id);
+  }
+  async function archiveGuests(admin,id,body={}) {
+    superOnly(admin); mutation(body);
+    if(body.confirmed!==true||typeof body.digest!=='string'||!/^[a-f0-9]{64}$/.test(body.digest))fail(400,'Подтвердите предварительный просмотр');
+    return transaction(async q=>{
+      await q('UPDATE player_accounts SET updated_at=updated_at WHERE id=$1',[id]);
+      if(!await one(q,'SELECT id FROM player_accounts WHERE id=$1',[id]))fail(404,'Игрок не найден');
+      return audited(q,admin,'archive_guest_runs',id,null,body,{digest:body.digest},async()=>{
+        const report=await guestArchive.preview(id,q);
+        if(report.digest!==body.digest)fail(409,'Список участий изменился. Обновите предварительный просмотр');
+        for(const row of report.guest_runs)await q('INSERT INTO player_guest_run_archive (run_id,archived_at,archived_by,reason) VALUES ($1,$2,$3,$4)',[row.run_id,now(),admin.id,body.reason.trim()]);
+        return {ok:true,run_ids:report.guest_runs.map(row=>row.run_id),archived:report.guest_runs.length};
+      });
+    });
+  }
+  async function restoreGuestArchive(admin,id,body={}) {
+    superOnly(admin);mutation(body);
+    if(body.confirmed!==true||!Array.isArray(body.run_ids)||!body.run_ids.length||body.run_ids.length>500||body.run_ids.some(x=>typeof x!=='string'))fail(400,'Выберите архивные участия для восстановления');
+    const ids=[...new Set(body.run_ids)].sort();
+    return transaction(async q=>{
+      await q('UPDATE player_accounts SET updated_at=updated_at WHERE id=$1',[id]);
+      if(!await one(q,'SELECT id FROM player_accounts WHERE id=$1',[id]))fail(404,'Игрок не найден');
+      return audited(q,admin,'restore_guest_runs',id,null,body,{run_ids:ids},async()=>{
+        for(const runId of ids){
+          const row=await one(q,'SELECT g.id FROM player_runs g JOIN player_guest_run_archive x ON x.run_id=g.id WHERE g.id=$1 AND g.account_id=$2 AND g.is_owner=0 AND g.attempt_number=0',[runId,id]);
+          if(!row)fail(409,'Архивное участие не найдено');
+          await q('DELETE FROM player_guest_run_archive WHERE run_id=$1',[runId]);
+        }
+        return {ok:true,restored:ids.length,run_ids:ids};
+      });
+    });
   }
   async function grant(admin,id,body={}) {
     superOnly(admin);const action=body.action;if(!['grant_access','add_attempts'].includes(action))fail(400,'Неизвестное действие');mutation(body);
@@ -184,6 +223,6 @@ function createPlayerAdmin({query:rawQuery, transaction:rawTransaction, roomSync
     staff(admin);
     return (await query(`SELECT j.id,j.admin_name,j.action,j.account_id,j.room_id,j.reason,j.payload,j.created_at FROM player_admin_audit j WHERE ($2='' OR j.account_id=$2) AND ($3=0 OR j.room_id=$3) AND (${superAdmin(admin)?'1=1':"EXISTS (SELECT 1 FROM rooms r WHERE r.id=j.room_id AND r.created_by=$1) OR (j.action='scoring_settings' AND j.admin_id=$1)"}) ORDER BY j.created_at DESC,j.id DESC LIMIT 100`,[admin.id,filters.account_id||'',Number(filters.room_id)||0])).rows.map(j=>({...j,payload:JSON.parse(j.payload)}));
   }
-  return {init,players,player,rooms,room,roomPresence,otherSharedRooms,grant,control,journal,setHouses(service){houses=service;}};
+  return {init,players,player,rooms,room,roomPresence,otherSharedRooms,grant,control,journal,previewGuestArchive,archiveGuests,restoreGuestArchive,setHouses(service){houses=service;}};
 }
 module.exports={createPlayerAdmin};

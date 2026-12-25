@@ -1,11 +1,16 @@
 const { randomUUID } = require('node:crypto');
+const { createGuestRunArchive } = require('./playerGuestArchive');
 
 // A signed-in invited player gets a non-owning run. It never grants a product,
 // spends an attempt, changes the timer, or contributes to the owner's rating.
-function createPlayerGuests({ query, cabinet }) {
+function createPlayerGuests({ query, cabinet, transaction }) {
+  const archive = createGuestRunArchive({query});
   async function remember(accountId, identity) {
     if (!accountId || identity.shared_access?.is_owner) return null;
-    await query(
+    const work = async q => {
+    if (transaction) await q('UPDATE player_accounts SET updated_at=updated_at WHERE id=$1', [accountId]);
+    await archive.assertActive(accountId, identity.room.id, q);
+    await q(
       `INSERT INTO player_runs
     (id,account_id,product_id,room_id,room_user_id,attempt_number,is_owner,request_key,created_at)
     SELECT $1,$2,(SELECT p.id FROM player_products p JOIN rooms r ON r.scenario_id=p.scenario_id
@@ -17,11 +22,13 @@ function createPlayerGuests({ query, cabinet }) {
     );
     const {
       rows: [run],
-    } = await query('SELECT id,is_owner FROM player_runs WHERE account_id=$1 AND room_id=$2', [
+    } = await q('SELECT id,is_owner FROM player_runs WHERE account_id=$1 AND room_id=$2', [
       accountId,
       identity.room.id,
     ]);
     return run ? { id: run.id, is_owner: !!run.is_owner } : null;
+    };
+    return transaction ? transaction(work) : work(query);
   }
   async function result(accountId, runId) {
     const {
@@ -29,7 +36,7 @@ function createPlayerGuests({ query, cabinet }) {
     } = await query(
       `SELECT g.room_id,g.room_user_id FROM player_runs g
     JOIN shared_rooms s ON s.room_id=g.room_id
-    WHERE g.id=$1 AND g.account_id=$2 AND g.is_owner=0`,
+    WHERE g.id=$1 AND g.account_id=$2 AND g.is_owner=0 AND NOT EXISTS (SELECT 1 FROM player_guest_run_archive x WHERE x.run_id=g.id)`,
       [runId, accountId],
     );
     if (!run) return cabinet.result(accountId, runId);
@@ -70,7 +77,7 @@ function createPlayerGuests({ query, cabinet }) {
       rows: [room],
     } = await query(
       `SELECT g.room_id,r.state FROM player_runs g JOIN rooms r ON r.id=g.room_id
-      WHERE g.id=$1 AND g.account_id=$2`,
+      WHERE g.id=$1 AND g.account_id=$2 AND NOT EXISTS (SELECT 1 FROM player_guest_run_archive x WHERE x.run_id=g.id)`,
       [runId, accountId],
     );
     if (!room) {
@@ -87,7 +94,7 @@ function createPlayerGuests({ query, cabinet }) {
       `SELECT a.id,a.username,g.is_owner,COALESCE(p.ready,0) AS ready
       FROM player_runs g JOIN player_accounts a ON a.id=g.account_id
       LEFT JOIN player_room_readiness p ON p.room_id=g.room_id AND p.account_id=g.account_id
-      WHERE g.room_id=$1 ORDER BY g.is_owner DESC,g.created_at,g.id`,
+      WHERE g.room_id=$1 AND NOT EXISTS (SELECT 1 FROM player_guest_run_archive x WHERE x.run_id=g.id) ORDER BY g.is_owner DESC,g.created_at,g.id`,
       [room.room_id],
     );
     return {

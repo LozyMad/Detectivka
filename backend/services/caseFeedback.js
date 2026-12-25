@@ -30,7 +30,7 @@ function createCaseFeedback({ query }) {
     if (!UUID.test(runId)) fail(404, 'Прохождение не найдено');
     // Prove run ownership before touching or disclosing feedback. No reviews or comments leave the admin API.
     const { rows: [run] } = await query(`SELECT CASE WHEN ${eligible} THEN 1 ELSE 0 END AS can_rate
-      FROM player_runs g JOIN rooms r ON r.id=g.room_id WHERE g.id=$1 AND g.account_id=$2`, [runId, accountId]);
+      FROM player_runs g JOIN rooms r ON r.id=g.room_id WHERE g.id=$1 AND g.account_id=$2 AND NOT EXISTS (SELECT 1 FROM player_guest_run_archive x WHERE x.run_id=g.id)`, [runId, accountId]);
     if (!run) fail(404, 'Прохождение не найдено');
     if (!Number(run.can_rate)) return { eligible: false, submitted: false };
     await init();
@@ -51,7 +51,7 @@ function createCaseFeedback({ query }) {
     if ([comment, discovery].some(text => text.includes(String.fromCharCode(0)))) fail(400, 'В тексте есть недопустимый символ');
     await query(`INSERT INTO player_case_feedback(run_id,rating,comment,discovery_source,created_at)
       SELECT g.id,$1,$2,$3,$4 FROM player_runs g JOIN rooms r ON r.id=g.room_id
-      WHERE g.id=$5 AND g.account_id=$6 AND ${eligible}
+      WHERE g.id=$5 AND g.account_id=$6 AND ${eligible} AND NOT EXISTS (SELECT 1 FROM player_guest_run_archive x WHERE x.run_id=g.id)
       ON CONFLICT(run_id) DO NOTHING`, [rating, comment, discovery, new Date().toISOString(), runId, accountId]);
     if (!(await status(accountId, runId)).submitted) fail(409, 'Не удалось сохранить оценку. Проверьте статус расследования');
     return { submitted: true };
@@ -76,7 +76,7 @@ function createCaseFeedback({ query }) {
     const { rows } = await query('SELECT f.run_id FROM player_case_feedback f JOIN player_runs g ON g.id=f.run_id WHERE g.account_id=$1', [accountId]);
     return new Set(rows.map(row => row.run_id));
   }
-  return { status, submit, list, submittedRuns };
+  return { init, status, submit, list, submittedRuns };
 }
 
 module.exports = { createCaseFeedback };

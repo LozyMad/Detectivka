@@ -3,7 +3,7 @@
   const byId=id=>document.getElementById(id);
   const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const status={pending:'Ожидает старта',running:'Идёт игра',paused:'На паузе',finished:'Завершена'};
-  const actions={grant_access:'Выдан доступ',add_attempts:'Добавлены попытки',start:'Игра запущена',pause:'Таймер приостановлен',resume:'Игра продолжена',add_time:'Добавлено время',finish:'Комната завершена',scoring_settings:'Обновлены условия дела',review_draft:'Сохранён черновик проверки',review_publish:'Опубликован гонорар'};
+  const actions={archive_guest_runs:'Гостевые участия архивированы',restore_guest_runs:'Гостевые участия восстановлены',grant_access:'Выдан доступ',add_attempts:'Добавлены попытки',start:'Игра запущена',pause:'Таймер приостановлен',resume:'Игра продолжена',add_time:'Добавлено время',finish:'Комната завершена',scoring_settings:'Обновлены условия дела',review_draft:'Сохранён черновик проверки',review_publish:'Опубликован гонорар'};
   const date=value=>value?new Date(value).toLocaleString('ru-RU'):'—';
   function registrationSource(a,detail=false){
     if(!Object.prototype.hasOwnProperty.call(a,'registration_source'))return '';
@@ -87,7 +87,7 @@
     return `<div class="pa-top"><div><span class="pa-eyebrow">Карточка игрока</span><h4>${escape(a.username)}</h4><p class="pa-muted">${escape(a.email)}<br>Телефон: ${escape(a.phone||'Не указан')}<br>На сайте с ${escape(date(a.created_at))}${registrationSource(a,true)?'<br>'+escape(registrationSource(a,true)):''}</p></div><button class="btn btn-sm btn-outline-secondary" data-pa-close>Закрыть</button></div>
     <div class="pa-section"><h5>Дела и попытки</h5><div class="pa-cases">${products.map(p=>`<div class="pa-case"><strong>${escape(p.title)}</strong><p>${p.owned?'Доступ открыт':'Нет доступа'}${!p.published?' · скрыто в каталоге':''}</p><p>${p.owned?'Осталось '+p.attempts_left+' из '+(Number(p.max_attempts)+p.extra)+' · завершено '+p.used+(p.extra?' · дополнительно выдано '+p.extra:''):'Базово '+p.max_attempts+' попытки'}</p></div>`).join('')||'<p class="pa-muted">Дела не найдены.</p>'}</div></div>
     ${data.can_grant&&products.length?`<div class="pa-section"><h5>Выдать доступ или попытки</h5><form class="pa-form" data-pa-form="grant" data-id="${escape(a.id)}"><label>Дело<select class="form-select" name="product_id" required>${products.map(p=>`<option value="${escape(p.id)}" data-owned="${p.owned}">${escape(p.title)}</option>`).join('')}</select></label><label>Действие<select class="form-select" name="action"><option value="grant_access">Выдать доступ к делу</option><option value="add_attempts">Добавить попытки</option></select></label><label data-pa-amount hidden>Количество попыток<input class="form-control" name="amount" type="number" min="1" max="10" value="1"></label><label>Причина<textarea class="form-control" name="reason" required minlength="3" maxlength="500" rows="2" placeholder="Например: компенсация технического сбоя"></textarea></label><p class="pa-muted small">Ручная выдача доступа не создаёт оплаченный заказ. Добавление попыток сохраняет историю прохождений.</p><button class="btn btn-primary" type="submit">Сохранить выдачу</button></form></div>`:'<p class="pa-muted pa-section">Доступы и дополнительные попытки выдаёт главный администратор.</p>'}
-    <div class="pa-section"><h5>Комнаты и результаты</h5>${games.length?games.map(g=>`<div class="pa-row"><div><strong>${escape(g.name)}</strong><small>${escape(g.title)} · ${g.attempt_number?'попытка '+g.attempt_number:'участник'}${g.result_status==='graded'?' · '+g.score+' гонорара':g.result_status==='pending_review'?' · ожидает проверки':''}</small>${badge(g)}</div>${g.is_shared?`<button class="btn btn-sm btn-outline-primary" data-pa-open="rooms" data-id="${escape(g.id)}">Комната</button>`:'<small>Отдельная команда</small>'}</div>`).join(''):'<p class="pa-muted">Игрок ещё не создавал комнаты.</p>'}</div>
+    <div class="pa-section"><h5>Комнаты и результаты</h5>${data.can_grant&&games.some(g=>!g.is_owner&&!g.guest_archived_at)?`<button class="btn btn-sm btn-outline-secondary" data-pa-archive="${escape(a.id)}">Архивировать гостевые участия…</button><p class="pa-muted small">Скрывает гостевые участия из истории и списка участников; не удаляет игры, ответы и результаты.</p>`:''}${games.length?games.map(g=>`<div class="pa-row"><div><strong>${escape(g.name)}</strong><small>${escape(g.title)} · ${g.attempt_number?'попытка '+g.attempt_number:'участник'}${g.result_status==='graded'?' · '+g.score+' гонорара':g.result_status==='pending_review'?' · ожидает проверки':''}</small>${badge(g)}${g.guest_archived_at?`<small>Архивное участие · ${escape(date(g.guest_archived_at))}</small>`:''}</div>${g.guest_archived_at&&data.can_grant?`<button class="btn btn-sm btn-outline-secondary" data-pa-restore="${escape(a.id)}" data-run="${escape(g.run_id)}">Восстановить</button>`:''}${g.is_shared?`<button class="btn btn-sm btn-outline-primary" data-pa-open="rooms" data-id="${escape(g.id)}">Комната</button>`:'<small>Отдельная команда</small>'}</div>`).join(''):'<p class="pa-muted">Игрок ещё не создавал комнаты.</p>'}</div>
     <div class="pa-section"><h5>История действий</h5>${journal(data.journal)}</div>`;
   }
   let presenceTimer;
@@ -154,6 +154,35 @@
     if(initialized)return;initialized=true;const panel=byId('paWorkspace');
     panel.addEventListener('click',async event=>{
       const target=event.target.closest('button');if(!target)return;
+      if(target.dataset.paArchive||target.dataset.paRestore){
+        const id=target.dataset.paArchive||target.dataset.paRestore;
+        const path='/players/'+encodeURIComponent(id)+'/guest-archive';
+        const context=contextVersion;target.disabled=true;
+        try{
+          const restore=Boolean(target.dataset.paRestore);
+          let fields={confirmed:true,request_key:crypto.randomUUID()};
+          if(!restore){
+            const preview=await request(path);
+            if(context!==contextVersion)return;
+            if(!preview.guest_runs.length){message('paNotice','Нет гостевых участий, подходящих для архива.');return;}
+            const rows=preview.guest_runs.map(row=>'№'+row.room_id+' · '+(status[row.state]||row.state)).join('\n');
+            if(!confirm('Скрыть '+preview.guest_runs.length+' гостевых участий из истории и состава комнат?\n'+rows+'\nСобственные игры ('+preview.owner_count+'), заблокированные участия ('+preview.blocked_nonowners+'), чужие ответы и результаты сохраняются.'))return;
+            fields.digest=preview.digest;
+          }else{
+            if(!confirm('Восстановить это гостевое участие?'))return;
+            fields.run_ids=[target.dataset.run];
+          }
+          const reason=prompt('Причина изменения (для журнала организатора)');
+          if(reason==null)return;
+          if(context!==contextVersion)return;
+          fields.reason=reason;
+          await request(path+(restore?'/restore':''),{method:'POST',body:JSON.stringify(fields)});
+          if(context!==contextVersion)return;
+          message('paNotice','Изменение сохранено и записано в журнал.');await detail('players',id);
+        }catch(error){if(context===contextVersion)message('paError',error.message);}
+        finally{if(target.isConnected)target.disabled=false;}
+        return;
+      }
       if(target.dataset.paOpen)window.adminWorkspace.openPlayerPanel(target.dataset.paOpen,target.dataset.id);
       if(target.hasAttribute('data-pa-close'))window.adminWorkspace.closePlayerPanel(view);
       if(target.hasAttribute('data-pa-copy')){const input=panel.querySelector('[data-pa-link]');try{await navigator.clipboard.writeText(input.value);message('paNotice','Ссылка скопирована.');}catch(_){input.focus();input.select();message('paNotice','Скопируйте выделенную ссылку.');}}

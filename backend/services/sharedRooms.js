@@ -1,11 +1,13 @@
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { createGuestRunArchive } = require('./playerGuestArchive');
 const { questionAccess } = require('./questionAccess');
 const fail = (status, message, data) => { const e=new Error(message);e.status=status;e.data=data;e.code=data?.code;throw e; };
 const now=()=>new Date().toISOString();
 function createSharedRooms({query,transaction,postgres=false,roomSync,remainingSeconds}) {
   const one=async(q,sql,params=[]) => (await q(sql,params)).rows[0];
+  const guestArchive=createGuestRunArchive({query});
   let finalize=async()=>{};
   let scoring=null;
   let houses=null;
@@ -48,6 +50,7 @@ function createSharedRooms({query,transaction,postgres=false,roomSync,remainingS
   }
   async function identity(roomId,account=null){
     const link=await one(query,'SELECT * FROM shared_rooms WHERE room_id=$1',[roomId]);if(!link)fail(404,'Общая комната не найдена');
+    if(account?.id)await guestArchive.assertActive(account.id,roomId);
     const room=await roomSync(roomId);if(!room)fail(404,'Комната больше не существует');
     if(room.state==='finished'){await finalize(roomId);fail(403,'Игра в этой комнате завершена. Повторный вход закрыт.',{code:'ROOM_FINISHED'});}
     const user=await one(query,'SELECT id,username FROM room_users WHERE id=$1 AND room_id=$2',[link.room_user_id,roomId]);if(!user)fail(404,'Команда больше не существует');

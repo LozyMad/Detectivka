@@ -18,12 +18,12 @@ function createRoomPresence({now = Date.now, capacity = 10000} = {}) {
     if (!entries.has(id) && entries.size >= capacity) return;
     entries.set(id, {roomId: Number(roomId), accountId: accountId || null, at: time});
   }
-  function summary(roomId, participants, finished = false) {
+  function summary(roomId, participants, finished = false, excluded = new Set()) {
     prune(now());
     const counts = new Map(participants.map(row => [row.id, 0]));
     let browsers = 0, guests = 0;
     for (const entry of finished ? [] : entries.values()) {
-      if (entry.roomId !== Number(roomId)) continue;
+      if (entry.roomId !== Number(roomId) || excluded.has(entry.accountId)) continue;
       browsers++;
       if (counts.has(entry.accountId)) counts.set(entry.accountId, counts.get(entry.accountId) + 1);
       else guests++;
