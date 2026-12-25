@@ -377,3 +377,96 @@ test('paid description clicks and payment clicks remain separate and history sur
   assert.deepEqual(archived.paid_details_clicks, firstDay.paid_details_clicks);
   assert.deepEqual(archived.payment, firstDay.payment);
 });
+
+test('organic source is a first-touch fallback, never a rewrite; archived totals match', async t => {
+  const { funnel, query, advance } = await fixture(t);
+  const organic = (key, searchEngine, campaign) => ({
+    id: key.repeat(32), device: 'mobile', searchEngine, campaign,
+  });
+  const google = organic('a', 'google');
+  const yandex = organic('b', 'yandex');
+  const marked = organic('c', 'google', { utm_source: 'vk', utm_medium: 'social' });
+  const unknown = { ...organic('d', 'google.com'), referrer: 'https://google.com/search?q=private' };
+  const landing = visit => funnel.record({ visit, event: 'landing_view' });
+  for (const visit of [google, yandex, marked, unknown]) assert.equal(await landing(visit), true);
+  await landing({ ...google, ...organic('a', 'yandex', { utm_source: 'other' }) });
+  await landing({ ...unknown, searchEngine: 'yandex' });
+  await funnel.identify(google, 'owner', 'register');
+  const columns = (await query('SELECT utm_source, utm_medium, utm_term FROM demo_visits ORDER BY utm_source')).rows;
+  assert.deepEqual(columns, [
+    { utm_source: '', utm_medium: '', utm_term: '' },
+    { utm_source: 'google', utm_medium: 'organic', utm_term: '' },
+    { utm_source: 'vk', utm_medium: 'social', utm_term: '' },
+    { utm_source: 'yandex', utm_medium: 'organic', utm_term: '' },
+  ]);
+  assert.doesNotMatch(JSON.stringify((await query('SELECT * FROM demo_visits')).rows), /private|google\.com/);
+  const before = await funnel.report('all');
+  assert.equal(before.total.visits, 4);
+  assert.equal(before.campaigns.find(row => row.utm_source === 'google').registrations, 1);
+  advance(31);
+  await funnel.prune();
+  const after = await funnel.report('all');
+  assert.deepEqual(after.campaigns, before.campaigns);
+  assert.deepEqual(after.total, before.total);
+});
+
+function attributionBrowser(referrer, search = '') {
+  const b = browser();
+  b.document.referrer = referrer;
+  b.window.location = { pathname: '/', origin:'https://detektum.ru', search };
+  Object.assign(b.sandbox,{location:b.window.location, innerWidth:390, crypto:require('node:crypto').webcrypto, CustomEvent:class{} });
+  b.window.dispatchEvent = () => {};
+  b.load('frontend/js/demo-attribution.js');
+  return b;
+}
+
+test('organic browser analytics classifies search referrers without transmitting the referrer or query', () => {
+  for (const [url, expected] of [
+    ['https://www.google.com/search?q=private-query', 'google'],
+    ['https://www.google.co.uk/', 'google'],
+    ['https://www.yandex.ru/search/?text=private-query', 'yandex'],
+    ['https://ya.ru/', 'yandex'],
+    ['', undefined],
+    ['https://www.detektum.ru/', undefined],
+    ['https://www.google.com.other.invalid/search', undefined],
+    ['https://google.zz/search', undefined],
+    ['https://mail.google.com/', undefined],
+    ['https://passport.yandex.ru/', undefined],
+    ['https://google.com@evil.example/search', undefined],
+    ['https://evil@google.com/search', undefined],
+    ['ftp://google.com/search', undefined],
+    ['https://google.com:5242/search', undefined],
+    ['https://google.com/maps', undefined],
+    ['https://google.com/aclk', undefined],
+    ['https://google.com/search?q=private-query&gclid=ad', undefined],
+  ]) {
+    const b = attributionBrowser(url);
+    assert.equal(b.window.demoAttribution.visit.searchEngine, expected, url);
+    const call = b.calls[0];
+    assert.equal(JSON.parse(call.options.body).visit.searchEngine, expected, url);
+    assert.equal(call.options.referrerPolicy, 'no-referrer');
+    assert.doesNotMatch(call.options.body, /private-query|referrer/);
+    const next = new URL(b.window.demoAttribution.withCampaign('/register?demo=window-case'), 'https://detektum.ru');
+    assert.equal(next.search, '?demo=window-case');
+  }
+});
+
+test('organic browser fallback respects explicit or paid tags and never overwrites a stored visit', () => {
+  const from = 'https://www.google.com/search?q=private-query';
+  for (const search of ['?utm_medium=email', '?utm_source=', '?gclid=1', '?dclid=1', '?gbraid=1', '?wbraid=1', '?yclid=1']) {
+    assert.equal(attributionBrowser(from, search).window.demoAttribution.visit.searchEngine, undefined, search);
+  }
+  for (const [first, next, engine] of [
+    ['', 'https://yandex.ru/', undefined],
+    [from, 'https://yandex.ru/', 'google'],
+  ]) {
+    const b = attributionBrowser(first);
+    const firstId = b.window.demoAttribution.visit.id;
+    b.document.referrer = next;
+    b.window.location.search = '?utm_source=vk';
+    b.load('frontend/js/demo-attribution.js');
+    assert.equal(b.window.demoAttribution.visit.id, firstId);
+    assert.equal(b.window.demoAttribution.visit.searchEngine, engine);
+    assert.equal(b.window.demoAttribution.visit.campaign.utm_source, undefined);
+  }
+});

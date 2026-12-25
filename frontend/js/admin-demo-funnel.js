@@ -183,9 +183,11 @@
     const node = card('Конверсия по группам');
     const groups = [
       ['Устройства', devices, row => device[row.device]],
-      ['UTM-метки', campaigns, row => {
+      ['Источники', campaigns, row => {
         const tags = [row.utm_source, row.utm_medium, row.utm_campaign, row.utm_content, row.utm_term];
-        return tags.some(Boolean) ? tags.map(s => s || '—').join(' / ') : 'Без UTM-меток';
+        const engine = row.utm_medium === 'organic' && ['google', 'yandex'].includes(row.utm_source) && !tags.slice(2).some(Boolean)
+          ? { google: 'Google', yandex: 'Яндекс' }[row.utm_source] : '';
+        return engine ? engine + ' · органический поиск' : tags.some(Boolean) ? tags.map(s => s || '—').join(' / ') : 'Источник не отмечен';
       }],
       ['Кнопки демо', placements, row => button[row.placement]],
     ];

@@ -11,7 +11,9 @@
     const r=a.registration_source;
     if(!r)return 'Источник регистрации: нет сохранённой метки';
     const values=[r.utm_source,r.utm_medium,r.utm_campaign,r.utm_content,r.utm_term];
-    const source=values.some(Boolean)?values.map(v=>v||'—').join(' / '):'не отмечен';
+    const engine=r.utm_medium==='organic'&&['google','yandex'].includes(r.utm_source)&&!values.slice(2).some(Boolean)
+      ? ({google:'Google',yandex:'Яндекс'})[r.utm_source] : '';
+    const source=engine?engine+' · органический поиск':values.some(Boolean)?values.map(v=>v||'—').join(' / '):'не отмечен';
     const prefix=r.auth_kind==='register'?'Источник регистрации':'Источник визита при входе (не регистрации)';
     const device={mobile:'телефон',tablet:'планшет',desktop:'компьютер'}[r.device];
     return prefix+': '+source+(detail?' · первый визит '+date(r.visited_at)+(device?' · '+device:''):'');

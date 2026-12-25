@@ -8,6 +8,7 @@ const devices = new Set(['mobile', 'tablet', 'desktop']);
 const placements = new Set(['hero', 'sticky', 'together', 'card', 'case', 'checkout', 'start', 'final']);
 const paidProducts = new Set(['borrowed-time', 'silence']);
 const tags = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+const organicEngines = new Set(['google', 'yandex']);
 const stages = new Map([
   ['landing_view', null],
   ['landing_catalog_click', 'catalog_at'],
@@ -196,7 +197,14 @@ function createDemoFunnel({ query, transaction, postgres = false, now = Date.now
 
     const time = new Date(now()).toISOString();
     const columns = ['visit_hash', 'visited_at', 'device', ...tags];
-    const values = [key, time, visit.device, ...tags.map(tag => campaignLabel(visit.campaign?.[tag]))];
+    const campaign = tags.map(tag => campaignLabel(visit.campaign?.[tag]));
+    // Reuse the existing report dimensions without sending/storing a referrer
+    // URL or adding synthetic UTM parameters to any player-facing links.
+    if (!campaign.some(Boolean) && organicEngines.has(visit.searchEngine)) {
+      campaign[0] = visit.searchEngine;
+      campaign[1] = 'organic';
+    }
+    const values = [key, time, visit.device, ...campaign];
     const fields = [];
     if (column) {
       fields.push(column);
