@@ -76,9 +76,12 @@
       window.dispatchEvent(new CustomEvent('detektum:landing', { detail }));
       if (Array.isArray(window.dataLayer)) window.dataLayer.push(detail);
       const stage = data.product || event;
-      // Payment clicks are counted individually; the server deduplicates browsers per Moscow day.
-      if (!visit || (event !== 'landing_payment_click' && sent.has(stage))) return;
-      if (event !== 'landing_payment_click') sent.add(stage);
+      // Paid-case details and payment clicks are counted individually; the server
+      // deduplicates browsers per Moscow day. The existing demo funnel stays unique.
+      const paidClick = event === 'landing_payment_click' ||
+        (event === 'landing_case_open' && ['borrowed-time', 'silence'].includes(data.product));
+      if (!visit || (!paidClick && sent.has(stage))) return;
+      if (!paidClick) sent.add(stage);
       // Only the first occurrence of each stage is counted. Never transmit the page URL or form fields.
       fetch('/api/player/demo-events', {
         method: 'POST',

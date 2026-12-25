@@ -61,12 +61,14 @@
 
   const share = (value, visits) => visits ? (value / visits).toLocaleString('ru-RU', { style: 'percent', maximumFractionDigits: 1 }) : '—';
 
-  function render({ total, mature, devices, campaigns, placements, payment }) {
+  function render({ total, mature, devices, campaigns, placements, payment, paid_details_clicks }) {
     if (payment) {
-      table('Нажатия «Оплатить»', ['Дело', 'Нажатия', 'Посетители (по дням)'],
-        [['Все дела', 'all'], ['Время взаймы', 'borrowed-time'], ['Ставка на молчание', 'silence']]
-          .map(([label, id]) => [label, payment[id]?.clicks, payment[id]?.visitors]));
-      report.append(element('p', 'Это переходы в Telegram, не покупки. Повторные нажатия считаются отдельно; посетитель определяется по браузеру один раз за день, а за период суммируются дневные итоги (по Москве).'));
+      table('Платные дела: «Подробнее» и «Оплатить»',
+        ['Дело', 'Подробнее: нажатия', 'Подробнее: посетители', 'Оплатить: нажатия', 'Оплатить: посетители'],
+        [['Все платные дела', 'all'], ['Время взаймы', 'borrowed-time'], ['Ставка на молчание', 'silence']]
+          .map(([label, id]) => [label, paid_details_clicks?.[id]?.clicks, paid_details_clicks?.[id]?.visitors,
+            payment[id]?.clicks, payment[id]?.visitors]));
+      report.append(element('p', 'Это открытия описания и переходы в Telegram, не покупки. Повторные нажатия считаются отдельно; посетитель определяется по браузеру один раз за день для каждого действия, а за период суммируются дневные итоги (по Москве).'));
     }
     if (!total.visits) {
       status.textContent = 'За этот период ещё нет данных.';

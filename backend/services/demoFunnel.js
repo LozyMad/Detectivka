@@ -146,13 +146,13 @@ function createDemoFunnel({ query, transaction, postgres = false, now = Date.now
     await prune();
   }
 
-  async function recordPaymentClick(key, product) {
+  async function recordPaidAction(key, product, prefix = '') {
     if (!paidProducts.has(product)) return false;
     const day = moscowDay(now());
     // Different days cannot be linked using the stored digest alone.
     const dailyKey = createHash('sha256').update(day + ':' + key).digest('hex');
     await transaction(async q => {
-      for (const label of ['all', product]) {
+      for (const label of ['all', product].map(value => prefix + value)) {
         const { rows } = await q(`INSERT INTO demo_payment_seen (day_msk, product, visitor_hash)
           VALUES ($1, $2, $3) ON CONFLICT(day_msk, product, visitor_hash) DO NOTHING
           RETURNING visitor_hash`, [day, label, dailyKey]);
@@ -172,20 +172,24 @@ function createDemoFunnel({ query, transaction, postgres = false, now = Date.now
     const until = range.archiveUntil || moscowDay(end + DAY);
     const { rows } = await q(`SELECT product, SUM(clicks) AS clicks, SUM(visitors) AS visitors
       FROM demo_payment_daily WHERE day_msk >= $1 AND day_msk < $2 GROUP BY product`, [from, until]);
-    return Object.fromEntries(['all', ...paidProducts].map(product => {
-      const row = rows.find(row => row.product === product);
+    const counts = prefix => Object.fromEntries(['all', ...paidProducts].map(product => {
+      const row = rows.find(row => row.product === prefix + product);
       return [product, { clicks: Number(row?.clicks || 0), visitors: Number(row?.visitors || 0) }];
     }));
+    return { payment: counts(''), paid_details_clicks: counts('details:') };
   }
 
   async function record({ visit, event, product, placement } = {}) {
     const key = visitKey(visit);
     if (!key) return false;
-    if (event === 'landing_payment_click') return recordPaymentClick(key, product);
+    if (event === 'landing_payment_click') return recordPaidAction(key, product);
     let column = stages.get(event);
     if (event === 'landing_case_open') {
       if (product === 'window-case') column = 'demo_details_at';
-      if (product === 'silence' || product === 'borrowed-time') column = 'paid_details_at';
+      if (paidProducts.has(product)) {
+        await recordPaidAction(key, product, 'details:');
+        column = 'paid_details_at';
+      }
     }
     if (event === 'landing_demo_click' && placements.has(placement)) column = 'clicked_at';
     if (column === undefined) return false;
@@ -242,14 +246,14 @@ function createDemoFunnel({ query, transaction, postgres = false, now = Date.now
       // Otherwise a concurrent cleanup could make a day's counts disappear or double.
       if (postgres) await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
       const live = summarize(await selectRows(q, range.start, range.before), range.days, end);
-      const payment = await paymentReport(q, range, end);
-      if (!range.includeArchive) return { ...live, payment };
+      const paidActions = await paymentReport(q, range, end);
+      if (!range.includeArchive) return { ...live, ...paidActions };
       const { rows } = await q(
         'SELECT summary FROM demo_funnel_daily WHERE day_msk >= $1 AND day_msk < $2 ORDER BY day_msk',
         [range.archiveFrom, range.archiveUntil]);
       const merged = mergeSummaries([...rows.map(row => JSON.parse(row.summary)), live], range.days);
       if (range.from) Object.assign(merged, { from: range.from, to: range.to });
-      return { ...merged, payment };
+      return { ...merged, ...paidActions };
     });
   }
 

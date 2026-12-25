@@ -337,13 +337,41 @@ test('each payment link click sends the case ID without changing the Telegram de
   b.window.dispatchEvent = () => {};
   b.load('frontend/js/demo-attribution.js');
   b.window.demoAttribution.track('landing_case_open', {product:'silence'});
+  b.window.demoAttribution.track('landing_case_open', {product:'silence'});
   link.emit('click');
   link.emit('click');
   await flush();
   const events = b.calls.map(call => JSON.parse(call.options.body));
+  assert.equal(events.filter(event => event.event === 'landing_case_open' && event.product === 'silence').length, 2);
   assert.equal(events.filter(event => event.event === 'landing_payment_click' && event.product === 'silence').length, 2);
   assert.equal(link.href, 'https://t.me/detektum');
   b.sandbox.localStorage.setItem('detektum.disableMetrics', '1');
   link.emit('click');
   assert.equal(b.calls.length, events.length);
+});
+
+
+test('paid description clicks and payment clicks remain separate and history survives cleanup', async t => {
+  const { funnel, setNow } = await fixture(t);
+  const event = (event, product, who = visit) => funnel.record({ visit: who, event, product });
+  await event('landing_case_open', 'window-case');
+  await event('landing_case_open', 'borrowed-time');
+  await event('landing_case_open', 'borrowed-time');
+  await event('landing_case_open', 'silence');
+  await event('landing_case_open', 'silence', { ...visit, id:'b'.repeat(32) });
+  await event('landing_payment_click', 'borrowed-time');
+  const firstDay = await funnel.report({ from:'2026-12-01', to:'2026-12-01' });
+  assert.deepEqual(firstDay.paid_details_clicks, {
+    all:{ clicks:4, visitors:2 }, 'borrowed-time':{ clicks:2, visitors:1 }, silence:{ clicks:2, visitors:2 },
+  });
+  assert.deepEqual(firstDay.payment, {
+    all:{ clicks:1, visitors:1 }, 'borrowed-time':{ clicks:1, visitors:1 }, silence:{ clicks:0, visitors:0 },
+  });
+  assert.equal(firstDay.total.paid_details, 2);
+  assert.equal(firstDay.total.demo_details, 1);
+  setNow('2027-01-05T10:00:00Z');
+  await funnel.init();
+  const archived = await funnel.report('all');
+  assert.deepEqual(archived.paid_details_clicks, firstDay.paid_details_clicks);
+  assert.deepEqual(archived.payment, firstDay.payment);
 });

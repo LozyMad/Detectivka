@@ -135,11 +135,18 @@ test('cabinet link selects login or cabinet before rendering an intermediate pag
 });
 
 
-test('both paid cases lead directly to Telegram in cards and details', () => {
+test('only paid case details link to Telegram; cards open the descriptions', () => {
   const links = [...home.matchAll(/<a\b[^>]*data-pay="([^"]+)"[^>]*>Оплатить<\/a>/g)];
-  assert.equal(links.length, 4);
+  assert.equal(links.length, 2);
   for (const product of ['borrowed-time', 'silence']) {
-    assert.equal(links.filter(([, value]) => value === product).length, 2);
+    assert.equal(links.filter(([, value]) => value === product).length, 1);
+    const trigger = home.match(new RegExp('<button[^>]*data-case="' + product + '"[^>]*>'));
+    assert.ok(trigger, product + ' detail button is missing');
+    assert.match(trigger[0], /aria-haspopup="dialog"/);
+    const id = trigger[0].match(/aria-controls="([^"]+)"/)[1];
+    const dialog = home.match(new RegExp('<dialog[^>]*id="' + id + '"[^>]*>[\\s\\S]*?<\\/dialog>'));
+    assert.ok(dialog, product + ' dialog is missing');
+    assert.ok(dialog[0].includes('data-pay="' + product + '"'));
   }
   for (const [link] of links) {
     assert.match(link, /href="https:\/\/t\.me\/detektum"/);
