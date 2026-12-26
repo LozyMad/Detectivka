@@ -1261,6 +1261,7 @@ function setupTabSwitching() {
 
     function showPane(pane) {
         activePlayerPane = pane.id;
+        window.roomActivity?.emit('tab_open',{tab:pane.id});
         const wasBoardOpen = document.body.classList.contains('board-open');
         const wasApplicationsOpen = applicationsContent?.classList.contains('active');
         if (wasBoardOpen && pane !== boardContent) window.investigationBoard?.hide();
@@ -1597,6 +1598,7 @@ async function openApplicationFolder(addressId, number, fallbackUrl = '', briefi
         if (handleDocumentsLock(data, requestId)) return;
         if (!response.ok) throw new Error(data.error || 'Не удалось открыть приложение');
         if (requestId !== applicationRequestId) return;
+        window.roomActivity?.emit(briefing ? 'briefing_open' : 'material_open', briefing ? {} : {address_id:Number(addressId),number:Number(number)});
         const files = data.application.files || [];
         applicationFolderReady = true;
         setApplicationBoardSource(applicationFolderSource, true);
@@ -1664,6 +1666,7 @@ async function openApplicationFile(base, file, index, token) {
         }
         const blob = await response.blob();
         if (requestId !== applicationRequestId) return;
+        if(boardSource)window.roomActivity?.emit('file_open',boardSource.briefing?{file_id:file.id}:{address_id:Number(boardSource.address_id),number:Number(boardSource.number),file_id:file.id});
         setApplicationBoardSource(boardSource, true);
         clearApplicationPreview();
         applicationObjectUrl = URL.createObjectURL(blob);

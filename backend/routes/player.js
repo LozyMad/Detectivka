@@ -32,6 +32,29 @@ const localOnly = (req,res,next)=>{if(!localMode||!['localhost','127.0.0.1','::1
 const auth = (req,res,next)=>cabinet.authenticate(token(req)).then(account=>{req.player=account;next();}).catch(next);
 const authResult = async(res,result)=>{setSession(res,result.token);res.json({account:result.account});};
 router.use('/admin/manage',require('./playerAdmin'));
+const roomActivity = require('../services/roomActivityRuntime');
+const { verifiedIdentity, optsOut } = require('../services/roomActivity');
+router.get('/room-activity-config',wrap(async(req,res)=>{
+  const identity=verifiedIdentity(req.headers);
+  if(!roomActivity.available(identity?.room_id))return res.json({enabled:false});
+  let account=null;
+  try {if(token(req))account=await cabinet.authenticate(token(req));}
+  catch(error){if(error.status!==401)throw error;}
+  res.json(await roomActivity.config(identity,account,req.headers));
+}));
+router.post('/room-activity',wrap(async(req,res)=>{
+  if(optsOut(req.headers)||req.body?.consent!==true)return res.sendStatus(204);
+  const identity=verifiedIdentity(req.headers);
+  if(!identity)return res.sendStatus(401);
+  if(!roomActivity.available(identity.room_id))return res.sendStatus(204);
+  let account=null;
+  try {if(token(req))account=await cabinet.authenticate(token(req));}
+  catch(error){if(error.status!==401)throw error;}
+  try{await roomActivity.record(identity,account,req.body,req.headers);}
+  catch(error){if(error.status)return res.sendStatus(error.status);console.warn('[Room activity] Record unavailable');}
+  res.sendStatus(204);
+}));
+
 const allowMetrics = req => req.headers.dnt !== '1' && req.headers['sec-gpc'] !== '1';
 function backgroundMetric(promise) {
   promise.catch(() => console.warn('[Demo] Could not record milestone'));
@@ -105,6 +128,8 @@ router.get('/open-cabinet',wrap(async(req,res)=>{
   res.redirect(302, await cabinetEntryDestination(token(req), value => cabinet.authenticate(value)));
 }));
 router.use(auth);
+router.get('/room-activity-consent',wrap(async(req,res)=>res.json({...await roomActivity.consent(req.player),blocked:optsOut(req.headers)})));
+router.post('/room-activity-consent',wrap(async(req,res)=>res.json(await roomActivity.setConsent(req.player,req.body,req.headers))));
 router.get('/session',wrap(async(req,res)=>res.json({account:req.player,local_mode:localMode})));
 router.get('/profile',wrap(async(req,res)=>res.json({account:req.player,...await guests.profile(req.player.id,{includeDetails:req.get('X-Detectum-View')!=='overview'})})));
 router.patch('/account',throttle,wrap(async(req,res)=>authResult(res,await cabinet.updateAccount(req.player.id,req.body||{}))));

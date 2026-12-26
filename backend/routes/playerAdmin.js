@@ -27,7 +27,11 @@ router.post('/players/:id/guest-archive/restore',superAdminRequired,wrap(async(r
 router.post('/players/:id/grants',wrap(async(req,res)=>res.json(await cabinet.admin.grant(req.user,req.params.id,req.body))));
 router.get('/rooms',wrap(async(req,res)=>res.json(await cabinet.admin.rooms(req.user,req.query))));
 router.get('/rooms/:id/presence',wrap(async(req,res)=>res.json(await cabinet.admin.roomPresence(req.user,req.params.id))));
-router.get('/rooms/:id',wrap(async(req,res)=>res.json(await cabinet.admin.room(req.user,req.params.id))));
+router.get('/rooms/:id',wrap(async(req,res)=>{
+  const data=await cabinet.admin.room(req.user,req.params.id);
+  try{data.activity=await require('../services/roomActivityRuntime').timeline(req.user,req.params.id);}catch{data.activity=null;}
+  res.json(data);
+}));
 router.post('/rooms/:id/control',wrap(async(req,res)=>res.json(await cabinet.admin.control(req.user,req.params.id,req.body))));
 router.get('/journal',wrap(async(req,res)=>res.json({items:await cabinet.admin.journal(req.user,req.query)})));
 router.get('/scoring/settings',wrap(async(req,res)=>res.json(await cabinet.scoring.settingsList(req.user))));

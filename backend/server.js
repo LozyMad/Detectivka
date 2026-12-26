@@ -231,6 +231,9 @@ database.init().then(async () => {
   } catch (error) {
     console.warn('[Demo] Analytics initialization failed', error.message);
   }
+  const roomActivity = require('./services/roomActivityRuntime');
+  try { await roomActivity.init(); setInterval(()=>roomActivity.prune().catch(()=>console.warn('[Room activity] Cleanup failed')),3600000).unref(); }
+  catch {console.warn('[Room activity] Initialization failed');}
   await require('./services/playerCatalogSeed').seedCatalog();
   await require('./services/windowCaseBranding').applyWindowCaseBranding(require('./services/playerDatabase').transaction);
   require('./services/playerRuntime').cabinet.scoring.aiReviews.start();
