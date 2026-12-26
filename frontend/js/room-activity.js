@@ -2,7 +2,7 @@
   'use strict';
   let active=false, first=false, entered=false, revision=0, hiddenAt=0;
   function blocked() {
-    try{return navigator.doNotTrack==='1'||navigator.globalPrivacyControl===true||localStorage.getItem('detektum.disableMetrics')==='1';}
+    try{return navigator.doNotTrack==='1'||navigator.globalPrivacyControl===true||localStorage.getItem('detektum.disableMetrics')==='1'||sessionStorage.getItem('detektum.roomActivityConsentDeferred.v1')==='1';}
     catch{return true;}
   }
   function emit(event,detail={}){

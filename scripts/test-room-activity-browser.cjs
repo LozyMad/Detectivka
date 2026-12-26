@@ -61,7 +61,7 @@ test('synthetic real HTTP and desktop/mobile game page: consent, actual tab/inpu
       return route.fulfill({path:path.join(vendor,entry[0]),contentType:entry[1],headers:{'Access-Control-Allow-Origin':'*'}});
     });
   }
-  const context=await browser.newContext({baseURL:url,viewport:{width:1366,height:900}});
+  const context=await browser.newContext({baseURL:url,viewport:{width:1920,height:1030}});
   await localRoutes(context);
   const register=async c=>{
     const r=await c.request.post('/api/player/register',{data:{username:'Synthetic detective',email:'qa-'+randomUUID()+'@example.test',password:'trial-password',confirm_password:'trial-password',phone:'+12025550101',accept_terms:true,accept_personal:true,consent_version:'player-legal-2026-12-19-v1'}});
@@ -72,11 +72,24 @@ test('synthetic real HTTP and desktop/mobile game page: consent, actual tab/inpu
   await page.goto('/profile');
   const banner=page.locator('#roomActivityConsent');
   await banner.getByRole('button',{name:'Не разрешать'}).waitFor();
+  assert.equal(await banner.evaluate(e=>e.tagName==='DIALOG'&&e.open),true);
   assert.equal(await banner.getByRole('checkbox').isChecked(),false);
-  await banner.screenshot({path:path.join(__dirname,'..','output','room-activity-notice-desktop.png')});
-  await page.setViewportSize({width:390,height:844});
+  assert.equal(await banner.getByRole('button',{name:'Подтвердить',exact:true}).isDisabled(),true);
+  await page.evaluate(()=>document.fonts.ready);
+  const desktopBox=await banner.boundingBox();
+  assert.ok(desktopBox.width<=521&&Math.abs(desktopBox.x+(desktopBox.width/2)-960)<=2);
+  assert.ok(Math.abs(desktopBox.y+(desktopBox.height/2)-515)<=2);
+  await page.screenshot({path:path.join(__dirname,'..','output','room-activity-modal-desktop.png')});
+  await page.keyboard.press('Escape');assert.equal(await banner.evaluate(e=>e.open),true);
+  await page.mouse.click(5,5);assert.equal(await banner.evaluate(e=>e.open),true);
+  for(let i=0;i<6;i++){await page.keyboard.press('Tab');assert.ok(await banner.evaluate(e=>e===document.activeElement||e.contains(document.activeElement)||document.activeElement===document.body));}
+  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(200);
   const noticeBox=await banner.boundingBox();assert.ok(noticeBox.x>=0&&noticeBox.x+noticeBox.width<=391);
-  await banner.screenshot({path:path.join(__dirname,'..','output','room-activity-notice-mobile.png')});
+  assert.ok(noticeBox.y>=0&&noticeBox.y+noticeBox.height<=845);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+  await page.screenshot({path:path.join(__dirname,'..','output','room-activity-modal-mobile.png')});
+  await page.setViewportSize({width:320,height:480});
+  const small=await banner.boundingBox();assert.ok(small.height<=480&&small.y>=0);
   await page.setViewportSize({width:1366,height:900});
   await banner.getByRole('button',{name:'Не разрешать'}).click();
   await page.locator('[data-room-activity-settings]').waitFor({state:'attached'});
@@ -84,8 +97,19 @@ test('synthetic real HTTP and desktop/mobile game page: consent, actual tab/inpu
   let saved=await (await context.request.get('/api/player/room-activity-consent')).json();
   assert.equal(saved.granted,false);assert.equal(saved.decided,true);
   await page.goto('/player-privacy.html#room-activity');
+  await banner.getByRole('checkbox').waitFor();assert.equal(await banner.evaluate(e=>e.tagName),'ASIDE');
   await banner.getByRole('checkbox').check();await banner.getByRole('button',{name:'Подтвердить',exact:true}).click();
   await banner.getByRole('button',{name:'Отключить игровую статистику'}).waitFor();
+  const acceptedContext=await browser.newContext({baseURL:url,viewport:{width:390,height:844}});
+  await localRoutes(acceptedContext);await register(acceptedContext);
+  const acceptedPage=await acceptedContext.newPage();await acceptedPage.goto('/profile');
+  const acceptedModal=acceptedPage.locator('#roomActivityConsent[open]');await acceptedModal.waitFor();
+  await acceptedModal.getByRole('checkbox').check();
+  await acceptedModal.getByRole('button',{name:'Подтвердить',exact:true}).click();
+  await acceptedModal.waitFor({state:'detached'});
+  assert.equal((await (await acceptedContext.request.get('/api/player/room-activity-consent')).json()).granted,true);
+  await acceptedPage.reload();await acceptedPage.locator('[data-room-activity-settings]').waitFor({state:'attached'});
+  assert.equal(await acceptedModal.count(),0);await acceptedContext.close();
   const created=await context.request.post('/api/player/games',{data:{product_id:'window-case',team_name:'Synthetic room',request_key:randomUUID()}});
   assert.equal(created.status(),201);const identity=await created.json();
   const id=identity.room.id;assert.equal(id,1);
@@ -101,6 +125,19 @@ test('synthetic real HTTP and desktop/mobile game page: consent, actual tab/inpu
   const start=await context.request.post('/api/player/games/'+identity.cabinet_run.id+'/control',{data:{action:'start'}});
   assert.equal(start.status(),200);
   await database.query('UPDATE rooms SET questions_delay_seconds=0,halfway_paused=TRUE WHERE id=$1',[id]);
+  // An old undecided account with a running room must be able to return and play.
+  const activeContext=await browser.newContext({baseURL:url,viewport:{width:390,height:844}});
+  await localRoutes(activeContext);await register(activeContext);
+  const join=await activeContext.request.post('/api/player/invite/join',{data:{invite_token:identity.shared_access.invite_path.split('#')[1]}});
+  assert.equal(join.status(),200);const joined=await join.json();
+  const activePage=await activeContext.newPage();await activePage.goto('/profile');
+  await activePage.locator('[data-room-activity-settings]').waitFor({state:'attached'});
+  assert.equal(await activePage.locator('#roomActivityConsent[open]').count(),0);
+  await activePage.evaluate(data=>window.gameSession.saveLogin(data),joined);await activePage.goto('/game');
+  await activePage.locator('[data-room-activity-settings]').waitFor({state:'attached'});
+  assert.equal(await activePage.locator('#roomActivityConsent[open]').count(),0);
+  assert.equal(await activePage.locator('[data-room-activity-settings]').getAttribute('target'),'_blank');
+  await activeContext.close();
   await page.reload();
   await page.waitForFunction(()=>window.roomActivity);
   try {await page.locator('#gameTutorial[open]').waitFor({timeout:3000});await page.locator('#gameTutorialSkip').click();await page.locator('#gameTutorial[open]').waitFor({state:'detached'});}catch(e){if(await page.locator('#gameTutorial[open]').count())throw e;}
