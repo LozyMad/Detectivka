@@ -171,3 +171,65 @@ test('player footer documents are accessible through a native closed disclosure'
   assert.match(auth, /name="accept_personal" required/);
   assert.match(auth, /href="\/player-consent\.html"/);
 });
+
+test('Metrica map preview is opt-in and does not record pageviews, clicks or replays', () => {
+  const vm = require('node:vm');
+  const actualKey = 'detektum.yandexMetrica.v1';
+  const previewKey = 'detektum.yandexMetrica.preview.v1';
+  const consent = JSON.stringify({ accepted:true, expires:Date.now()+10000 });
+  function run(url, storage={}, navigator={}) {
+    const listeners = new Map(), clicks = {}, tags = [], values = new Map(Object.entries(storage));
+    const panel = { hidden:true, querySelector(selector) {
+      return { addEventListener(_type, fn) { clicks[selector]=fn; } };
+    } };
+    const window = {}, location = new URL(url);
+    location.reload = () => {};
+    const document = { getElementById: () => panel, querySelectorAll: () => [],
+      createElement: () => ({}), head:{appendChild(tag){tags.push(tag);}},
+      referrer:'https://metrika.yandex.ru/inpage/click_map?id=1',
+      addEventListener(type, fn) { listeners.set(type, fn); } };
+    class Element {
+      closest(){return this;}
+      hasAttribute(name){return name==='data-demo';}
+    }
+    const localStorage = {getItem(k){return values.get(k)||null;},setItem(k,v){values.set(k,v);}};
+    vm.runInNewContext(read('js/landing-metrica.js'), {window,document,location,navigator,Element,localStorage,URL,URLSearchParams});
+    return {window, panel, tags, values, clicks, click(){listeners.get('click')?.({target:new Element()});},
+      calls:()=>Array.from(window.ym?.a||[], args=>Array.from(args))};
+  }
+  const url = 'https://detektum.ru/';
+  const preview = run(url+'?_ym_debug=1', {[actualKey]:consent});
+  assert.equal(preview.panel.hidden,false);
+  assert.equal(preview.tags.length,0);
+  preview.clicks['[data-metrics-yes]']();
+  preview.click();
+  const calls = preview.calls();
+  assert.equal(calls.length,1);
+  assert.equal(calls[0][1],'init');
+  for(const name of ['webvisor','clickmap','trackLinks','accurateTrackBounce']) assert.equal(calls[0][2][name],false);
+  assert.equal(calls[0][2].defer,true);
+  assert.equal(preview.values.get(actualKey),consent);
+  assert.ok(preview.values.get(previewKey));
+  assert.equal(preview.tags[0].referrerPolicy,'no-referrer');
+  const refused = run(url+'?_ym_debug=1');
+  refused.clicks['[data-metrics-no]']();
+  assert.equal(refused.tags.length,0);
+  assert.equal(run(url+'?_ym_debug=1', {[previewKey]:consent}, {globalPrivacyControl:true}).tags.length,0);
+  for(const unsafe of ['?_ym_debug=1&token=private','?_ym_debug=3','?token=private']) {
+    assert.equal(run(url+unsafe,{[actualKey]:consent,[previewKey]:consent}).tags.length,0);
+  }
+  assert.equal(run(url+'profile',{[actualKey]:consent}).tags.length,0);
+  assert.equal(run(url,{[previewKey]:consent}).tags.length,0);
+  const ordinary = run(url+'?utm_source=vk',{[actualKey]:consent});
+  ordinary.click();
+  assert.deepEqual(ordinary.calls().map(call=>call[1]),['init','hit','reachGoal']);
+  assert.equal(ordinary.calls()[0][2].webvisor,true);
+  assert.equal(ordinary.calls()[0][2].clickmap,true);
+  assert.equal(ordinary.calls()[1][2],url+'?utm_source=vk');
+  assert.equal(ordinary.calls()[2][2],'landing_demo_click');
+  // Executing the first-party code in preview must return before accessing
+  // storage, calling fetch, or assigning a browser visit ID.
+  const sandbox = {location:new URL(url+'?_ym_debug=1'),window:{}};
+  vm.runInNewContext(read('js/demo-attribution.js'),sandbox);
+  assert.equal(sandbox.window.demoAttribution,undefined);
+});

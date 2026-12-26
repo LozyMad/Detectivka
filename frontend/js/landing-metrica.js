@@ -5,7 +5,10 @@
   const panel = document.getElementById('landing-metrics-notice');
   const controls = document.querySelectorAll('[data-landing-metrics-settings]');
   const id = 115056926;
-  const choiceKey = 'detektum.yandexMetrica.v1';
+  // The map viewer embeds the landing with this exact debug query. A preview
+  // has its own consent and never contributes hits, click events or recordings.
+  const preview = location.search === '?_ym_debug=1';
+  const choiceKey = preview ? 'detektum.yandexMetrica.preview.v1' : 'detektum.yandexMetrica.v1';
   const lifetime = 180 * 86400000;
   const blocked = () => navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true ||
     localStorage.getItem('detektum.disableMetrics') === '1';
@@ -13,6 +16,7 @@
   const seen = new URLSearchParams(location.search);
   const campaign = new URLSearchParams();
   for (const [k,v] of seen) {
+    if (preview && k === '_ym_debug' && v === '1') continue;
     if (/^utm_(source|medium|campaign|content|term)$/.test(k) &&
         /^[\p{L}\d _.-]{1,64}$/u.test(v) && !/\d{10}/.test(v.replace(/[\s._-]/g, ''))) {
       campaign.set(k,v);
@@ -33,8 +37,8 @@
     window.ym.l = Date.now();
     let source = '';
     try { source = new URL(document.referrer).origin; } catch {}
-    window.ym(id, 'init', { defer:true, webvisor:true, clickmap:true, trackLinks:false, accurateTrackBounce:true });
-    window.ym(id, 'hit', safeURL + (campaign.size ? '?' + campaign.toString() : ''), { referer:source });
+    window.ym(id, 'init', { defer:true, webvisor:!preview, clickmap:!preview, trackLinks:false, accurateTrackBounce:!preview, disableYtm:true });
+    if (!preview) window.ym(id, 'hit', safeURL + (campaign.size ? '?' + campaign.toString() : ''), { referer:source });
     tag.async = true;
     tag.referrerPolicy = 'no-referrer';
     tag.src = 'https://mc.yandex.ru/metrika/tag.js?id=' + id;
@@ -66,7 +70,7 @@
   panel.querySelector('[data-metrics-yes]').addEventListener('click', () => select(true));
   panel.querySelector('[data-metrics-no]').addEventListener('click', () => select(false));
   document.addEventListener('click', event => {
-    if (!active || !(event.target instanceof Element)) return;
+    if (preview || !active || !(event.target instanceof Element)) return;
     const target = event.target.closest('a[data-demo],a[data-catalog],[data-case]');
     if (!target) return;
     const goal = target.hasAttribute('data-demo') ? 'landing_demo_click' :

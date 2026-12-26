@@ -1,6 +1,8 @@
 // Optional, first-party attribution. Neither storage nor metrics are prerequisites for playing.
 (() => {
   'use strict';
+  // Map preview must not inflate the actual funnel.
+  if (location.pathname === '/' && location.search === '?_ym_debug=1') return;
   const key = 'detektum.firstVisit.v1';
   const preference = 'detektum.disableMetrics';
   const lifetime = 30 * 86400000;
