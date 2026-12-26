@@ -14,7 +14,7 @@ import {
   gameActions,
 } from './rooms.mjs?v=cabinet20261219';
 import { button, escape, field, statuses, time } from './ui.mjs';
-import { createOnboarding, markNewPlayer, clearPendingNewPlayer } from './onboarding.mjs?v=20261225-mobile-intro2';
+import { createOnboarding, markNewPlayer, clearPendingNewPlayer } from './onboarding.mjs?v=metrics1';
 
 export function startPlayer(window) {
   const { document, location } = window;
@@ -58,7 +58,8 @@ export function startPlayer(window) {
 
   dialog.addEventListener('close', () => stopResultWatch?.());
   window.addEventListener('pagehide', () => {
-    onboarding.clear();
+    // Mobile's first-card marker survives pagehide/reload; keep its anonymous step flags too.
+    onboarding.clear(true);
     stopResultWatch?.();
     stopRoomResultWatch?.();
     departed = true;
@@ -458,7 +459,8 @@ export function startPlayer(window) {
   }
   function openWitnessDossier(){
     const item=data?.products?.find(p=>p.id===demoId);
-    if(account?.id&&item)showCaseDossier(item);
+    if(account?.id&&item){showCaseDossier(item);return dialog.open&&dialog.dataset.caseId===demoId;}
+    return false;
   }
 
   async function action(el) {

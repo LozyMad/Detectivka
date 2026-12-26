@@ -1,4 +1,5 @@
-import { createGuide, mobileIntroQuery } from './onboarding-guide.mjs?v=20261225-mobile-intro2';
+import { createGuide, mobileIntroQuery } from './onboarding-guide.mjs?v=metrics1';
+import {createOnboardingMetrics,resetFirstMetrics} from './onboarding-metrics.mjs?v=1';
 
 const pendingKey='detektum.onboarding.pending.v1';
 export function clearPendingNewPlayer(window) {
@@ -21,13 +22,14 @@ export function markNewPlayer(window, accountId, destination, params) {
        original.origin!==window.location.origin || original.pathname!=='/profile' ||
        next.hash || original.hash || window.location.hash ||
        invitation(params)||invitation(next.searchParams)||invitation(original.searchParams))return;
+    resetFirstMetrics(window);
     window.sessionStorage.setItem(pendingKey,String(accountId));
   } catch {}
 }
 
 export function createOnboarding(window, openDossier) {
   const {document}=window;
-  let guide, ownerId, replayId, manualReplay=false, featuredDemo=false;
+  let guide, ownerId, replayId, metrics, manualReplay=false, featuredDemo=false;
   const getDetails=()=>{
     const controls=[...document.querySelectorAll('#my-library [data-action="case"][data-id="window-case"]')];
     const visible=controls.filter(button=>!button.closest('[hidden]')&&!button.disabled);
@@ -48,8 +50,8 @@ export function createOnboarding(window, openDossier) {
   }
   function clearTemporary(){document.querySelectorAll('[data-onboarding-temporary]').forEach(button=>button.remove());}
   const getCard=()=>getDetails()?.closest('article')||(featuredDemo?document.querySelector('#my-library .library-feature'):null);
-  function clear(){
-    guide?.clear();clearTemporary();guide=undefined;ownerId=undefined;replayId=undefined;manualReplay=false;featuredDemo=false;
+  function clear(preserveFirst=false){
+    guide?.clear();if(!preserveFirst)metrics?.finish();metrics=undefined;clearTemporary();guide=undefined;ownerId=undefined;replayId=undefined;manualReplay=false;featuredDemo=false;
   }
   function requestReplay(accountId){
     clear();
@@ -83,7 +85,8 @@ export function createOnboarding(window, openDossier) {
   function start(id,step=0,manual=false){
     ownerId=id;manualReplay=manual;
     if(manual)ensureDetails();
-    guide=createGuide(window,getDetails,getCard,openDossier,()=>{consumeFor(window,id);clearTemporary();guide=undefined;ownerId=undefined;manualReplay=false;},step,()=>consumeFor(window,id));
+    const attempt=metrics||(metrics=createOnboardingMetrics(window,manual?'replay':'first'));
+    guide=createGuide(window,getDetails,getCard,openDossier,()=>{consumeFor(window,id);clearTemporary();guide=undefined;ownerId=undefined;manualReplay=false;metrics=undefined;},step,()=>consumeFor(window,id),event=>{attempt.track(event);if(event.startsWith('skip')||event==='dossier_open')attempt.finish();});
   }
   return {display,clear,requestReplay};
 }

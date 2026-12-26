@@ -268,8 +268,9 @@ test('admin funnel controls request all history and validated custom dates', asy
   const status = b.element('status');
   const refresh = b.element('refresh');
   const report = b.element('report');
+  const onboardingReport=b.element('onboarding-report');
   const selectors = new Map([['select',select],['#demo-funnel-from',from],['#demo-funnel-to',to],
-    ['.funnel-dates',dates],['[role=status]',status],['button',refresh],['.funnel-report',report]]);
+    ['.funnel-dates',dates],['[role=status]',status],['button',refresh],['#demo-funnel-report',report],['#onboarding-funnel-report',onboardingReport]]);
   panel.querySelector = selector => selectors.get(selector);
   select.value = '30';
   b.load('frontend/js/admin-demo-funnel.js');

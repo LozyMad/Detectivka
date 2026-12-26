@@ -1,6 +1,6 @@
 const { test }=require('node:test');
 const assert=require('node:assert/strict');
-const { fork }=require('node:child_process');
+const { fork,execFileSync }=require('node:child_process');
 const { once }=require('node:events');
 const { randomUUID }=require('node:crypto');
 const path=require('node:path');
@@ -23,6 +23,16 @@ test('production-mode player welcome and manual witness replay', {timeout:180000
   t.after(()=>browser.close());
   async function context(viewport={width:1366,height:900}){
     const c=await browser.newContext({baseURL:url,viewport,reducedMotion:'reduce',extraHTTPHeaders:{DNT:'1'}});
+    const baseline=process.env.ONBOARDING_BASELINE_GUIDE==='1'
+      ?new Map(['js/player.js','js/player/application.mjs','js/player/onboarding.mjs','js/player/onboarding-guide.mjs'].map(file=>[file,execFileSync('git',['show','HEAD:frontend/'+file],{encoding:'utf8'})]))
+      :null;
+    await c.route('**/*',route=>{
+      const target=route.request().url();
+      if(!target.startsWith(url+'/'))return route.abort();
+      const pathname=new URL(target).pathname.slice(1);
+      if(baseline?.has(pathname))return route.fulfill({contentType:'application/javascript',body:baseline.get(pathname)});
+      return route.continue();
+    });
     t.after(()=>c.close());return c;
   }
   async function register(page,email,path='/register'){
@@ -50,7 +60,7 @@ test('production-mode player welcome and manual witness replay', {timeout:180000
     for(const [width,height]of sizes){
       await page.setViewportSize({width,height});await page.waitForTimeout(70);
       const b=await guide.boundingBox();
-      assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=width&&b.y+b.height<=height,'guide fits '+width+'x'+height);
+      assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=width&&b.y+b.height<=height,'guide fits '+width+'x'+height+' actual '+JSON.stringify(b));
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       const intro=step===1&&width>=761&&height>=500;
       const mobileIntro=step===1&&width<=760;

@@ -19,6 +19,7 @@ async function serve() {
   await database.init();
   await cabinet.init();
   await demoFunnel.init();
+  await require('../../backend/services/onboardingFunnelRuntime').init();
   await database.query("INSERT INTO users (username,password,is_admin,admin_level) VALUES ('staff','disabled',TRUE,'admin')");
   const { rows: [staff] } = await database.query("SELECT id FROM users WHERE username='staff'");
   await database.query("INSERT INTO scenarios (id,name,created_by) VALUES (9,'Время взаймы',1)");
@@ -35,6 +36,14 @@ async function serve() {
   const app = express();
   app.use(express.json());
   app.use('/api/player', require('../../backend/routes/player'));
+  if(process.env.ONBOARDING_ANALYTICS_FIXTURE==='1'){
+    app.use('/api/admin',require('../../backend/routes/admin'));
+    app.use('/api/rooms',require('../../backend/routes/room'));
+    app.use('/api/super-admin',require('../../backend/routes/superAdmin'));
+    app.use('/api/auth',require('../../backend/routes/auth'));
+    app.use('/api/scenarios',require('../../backend/routes/scenarios'));
+    app.get('/admin',(_,res)=>res.sendFile(path.join(frontend,'admin.html')));
+  }
   app.use(require('../../backend/middleware/legacyLogin'));
   app.use(express.static(frontend));
   app.get(['/register', '/profile', '/history', '/account', '/result', '/account-login', '/catalog', '/room', '/forgot-password'], (_, res) =>

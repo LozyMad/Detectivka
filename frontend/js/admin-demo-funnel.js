@@ -4,7 +4,8 @@
   if (!panel) return;
   const period = panel.querySelector('select');
   const status = panel.querySelector('[role=status]');
-  const report = panel.querySelector('.funnel-report');
+  const report = panel.querySelector('#demo-funnel-report');
+  const onboardingReport = panel.querySelector('#onboarding-funnel-report');
   const refresh = panel.querySelector('button');
   const dates = panel.querySelector('.funnel-dates');
   const from = panel.querySelector('#demo-funnel-from');
@@ -216,6 +217,55 @@
     return node;
   }
 
+  function renderOnboarding(data) {
+    onboardingReport.replaceChildren();
+    const node=card('Онбординг детектива');
+    node.id='onboarding-funnel-card';
+    node.append(element('p','Показы и прохождения карточек, не уникальные люди. Период — календарные даты по Москве.'));
+    const controls=element('div',undefined,'funnel-switch');
+    const content=element('div');
+    const countKeys=['step1','step2','step3','dossier_cta','dossier_open','skip1','skip2','skip3'];
+    const ratio=(n,d)=>d?share(n,d):'—';
+    const value=(n,d)=>number(n)+' · '+ratio(n,d);
+    for(const [mode,label] of [['first','Первое прохождение'],['replay','Повтор обучения']]){
+      const toggle=element('button',label);
+      toggle.type='button';
+      toggle.dataset.onboardingMode=mode;
+      toggle.addEventListener('click',()=>{
+        for(const item of controls.children)item.setAttribute('aria-pressed',String(item===toggle));
+        content.replaceChildren();
+        const all=Object.fromEntries(countKeys.map(k=>[k,0]));
+        const rows=['mobile','tablet','desktop'].map(type=>{
+          const counts=data.groups.find(g=>g.mode===mode&&g.device===type)?.counts||{};
+          // Zero values are displayed explicitly even on a wholly empty period.
+          const c=Object.fromEntries(countKeys.map(k=>[k,Number(counts[k])||0]));
+          for(const k of countKeys)all[k]+=c[k];
+          return [device[type],number(c.step1),value(c.step2,c.step1),value(c.step3,c.step1),
+            value(c.dossier_open,c.step1),number(c.dossier_cta),number(c.skip1),number(c.skip2),number(c.skip3)];
+        });
+        if(!countKeys.some(k=>all[k]))content.append(element('p','За выбранный период пока нет событий. Прошлые показы не восстанавливались.'));
+        const metrics=element('div',undefined,'funnel-metrics');
+        for(const [title,count,description] of [
+          ['Карточка 1',all.step1,'Фактические показы'],
+          ['Карточка 2',all.step2,ratio(all.step2,all.step1)+' от первой'],
+          ['Карточка 3',all.step3,ratio(all.step3,all.step1)+' от первой'],
+          ['Открыли досье',all.dossier_open,ratio(all.dossier_open,all.step1)+' от первой']
+        ]){
+          const tile=element('div',undefined,'funnel-card');
+          tile.append(element('span',title),element('strong',number(count)),element('small',description));
+          metrics.append(tile);
+        }
+        content.append(metrics);
+        const summary=element('p','Пропустили: на первом шаге — '+number(all.skip1)+', на втором — '+number(all.skip2)+', на третьем — '+number(all.skip3)+'. Нажали «Открыть дело» — '+number(all.dossier_cta)+'.');
+        content.append(summary);
+        content.append(table('Онбординг по устройствам',['Тип экрана','Карточка 1','Карточка 2 / к 1','Карточка 3 / к 1','Досье / к 1','Нажали CTA','Пропуск 1','Пропуск 2','Пропуск 3'],rows));
+        content.append(element('small','Тип экрана фиксируется при начале попытки: телефон — мобильный режим; ПК — широкий режим от 1110×500; планшет — остальные компактные экраны. Проценты — отношение суммарных событий к показам первой карточки в выбранном периоде, не когортная конверсия. Переход через границу дат может дать больше 100%.'));
+      });
+      controls.append(toggle);
+    }
+    node.append(controls,content);onboardingReport.append(node);controls.firstElementChild.click();
+  }
+
   function render(data) {
     const { total, mature, funnel, daily } = data;
     const paid = card('Платные дела');
@@ -226,7 +276,7 @@
     paid.append(element('small', '«Подробнее» открывает описание, «Оплатить» ведёт в Telegram. Повторные нажатия считаются отдельно. Посетители учитываются один раз за день для каждого действия, затем дневные итоги суммируются.'));
     if (!total.visits) {
       report.append(paid);
-      status.textContent = 'За этот период ещё нет данных.';
+      status.textContent = 'Воронка сайта: за этот период ещё нет данных.';
       return;
     }
     const charts = element('div', undefined, 'funnel-charts');
@@ -246,6 +296,7 @@
     if (panel.hidden || refresh.disabled) return;
     updateDates();
     report.replaceChildren();
+    onboardingReport.replaceChildren();
     if (period.value === 'custom' && (!from.value || !to.value || from.value > to.value || to.value > moscowDay(Date.now()))) {
       status.textContent = 'Укажите корректный диапазон дат по Москве.';
       return;
@@ -255,12 +306,18 @@
       : new URLSearchParams({ days: period.value });
     refresh.disabled = period.disabled = from.disabled = to.disabled = true;
     status.textContent = 'Загружаем отчёт…';
-    try {
-      const response = await window.gameNetwork.fetch('/api/player/admin/manage/demo-funnel?' + params, {
-        headers: { Authorization: 'Bearer ' + localStorage.getItem('token') }, cache: 'no-store',
-      });
-      if (!response.ok) throw new Error();
-      render(await response.json());
+    const loadReport=path=>window.gameNetwork.fetch('/api/player/admin/manage/'+path+'?'+params,{
+      headers:{Authorization:'Bearer '+localStorage.getItem('token')},cache:'no-store'
+    }).then(response=>{if(!response.ok)throw new Error();return response.json();});
+    try{
+      const [onboarding,demo]=await Promise.allSettled([loadReport('onboarding-funnel'),loadReport('demo-funnel')]);
+      if(onboarding.status==='fulfilled')renderOnboarding(onboarding.value);
+      else {
+        const node=card('Онбординг детектива');node.append(element('p','Не удалось получить статистику онбординга. Обновите отчёт.'));
+        onboardingReport.append(node);
+      }
+      if(demo.status!=='fulfilled')throw new Error();
+      render(demo.value);
     } catch {
       status.textContent = 'Не удалось загрузить отчёт. Проверьте подключение и повторите попытку.';
     } finally {

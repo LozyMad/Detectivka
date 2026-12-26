@@ -5,9 +5,10 @@ const steps = [
   { title:'Подробнее о деле', target:'details', corner:'bottom', text:'За этой кнопкой описание дела. Когда будете готовы, создайте игровую комнату.', button:'Открыть досье', done:true },
 ];
 
-export const mobileIntroQuery='(max-width:760px), (pointer:coarse) and (max-width:1100px) and (max-height:500px)';
+import {mobileIntroQuery,desktopGuideQuery} from './onboarding-metrics.mjs?v=1';
+export {mobileIntroQuery};
 
-export function createGuide(window, getDetails, getCard, openDossier, onDismiss, startStep = 0, onFirstAdvance = ()=>{}) {
+export function createGuide(window, getDetails, getCard, openDossier, onDismiss, startStep = 0, onFirstAdvance = ()=>{}, onMetric = ()=>{}) {
   const d=window.document;
   const panel=d.createElement('aside');
   panel.className='player-guide guide-d';
@@ -68,7 +69,7 @@ export function createGuide(window, getDetails, getCard, openDossier, onDismiss,
 
   // The guide is a real grid region, not an overlay. On narrow viewports
   // the region becomes a separate in-flow shelf; the same steps remain.
-  const medium=window.matchMedia('(min-width: 1110px) and (min-height: 500px)');
+  const medium=window.matchMedia(desktopGuideQuery);
   function place(){
     if(!active)return;
     mount();
@@ -91,18 +92,33 @@ export function createGuide(window, getDetails, getCard, openDossier, onDismiss,
     const t=Math.max(safeTop,Math.min((r?.top||safeTop)+12,maxTop));
     panel.style.setProperty('--guide-top',t+'px');
   }
-  function schedule(){if(!raf)raf=window.requestAnimationFrame(()=>{raf=0;place();});}
+  function visibleStep(){
+    if(!active||!panel.isConnected||d.visibilityState==='hidden')return;
+    if(d.querySelector('dialog[open]:not(.player-guide-mobile-intro)'))return;
+    const rect=panel.getBoundingClientRect();
+    const style=window.getComputedStyle?.(panel);
+    if(style?.display==='none'||style?.visibility==='hidden'||style?.opacity==='0')return;
+    if(rect.right<=0||rect.bottom<=0||rect.left>=window.innerWidth||rect.top>=window.innerHeight||rect.width<=0||rect.height<=0)return;
+    onMetric('step'+(step+1));
+  }
+  function schedule(){if(!raf)raf=window.requestAnimationFrame(()=>{raf=0;place();visibleStep();});}
+  const whenVisible=typeof window.IntersectionObserver==='function'?new window.IntersectionObserver(schedule):null;
+  whenVisible?.observe(panel);
+  const firstPaint=typeof window.MutationObserver==='function'?new window.MutationObserver(schedule):null;
+  firstPaint?.observe(d.documentElement,{attributes:true,attributeFilter:['class']});
+  firstPaint?.observe(d.body,{attributes:true,attributeFilter:['class']});
   const ro=typeof window.ResizeObserver==='function'?new window.ResizeObserver(schedule):null;
   ro?.observe(panel);
   ro?.observe(layout);
-  function clear(){active=false;if(raf)window.cancelAnimationFrame(raf);ro?.disconnect();window.removeEventListener('resize',schedule);window.removeEventListener('scroll',schedule);d.removeEventListener('keydown',escape);highlighted?.classList.remove('player-guide-target');releaseMobile();panel.remove();rail.remove();layout.classList.remove('has-player-guide');}
+  function clear(){active=false;if(raf)window.cancelAnimationFrame(raf);ro?.disconnect();whenVisible?.disconnect();firstPaint?.disconnect();d.removeEventListener('visibilitychange',schedule);d.removeEventListener('close',schedule,true);window.removeEventListener('resize',schedule);window.removeEventListener('scroll',schedule);d.removeEventListener('keydown',escape);highlighted?.classList.remove('player-guide-target');releaseMobile();panel.remove();rail.remove();layout.classList.remove('has-player-guide');}
   function dismiss(focus=true){const hadFocus=panel.contains(d.activeElement);clear();onDismiss();if(focus&&hadFocus)getDetails()?.focus({preventScroll:true});}
+  function explicitSkip(clicked=false){if(clicked)onMetric('step'+(step+1));else visibleStep();onMetric('skip'+(step+1));dismiss();}
   function escape(event){
     if(mode==='mobile'){
       if(event.key==='Escape'||event.key==='Tab'){event.preventDefault();next.focus({preventScroll:true});}
       return;
     }
-    if(event.key==='Escape'&&!d.querySelector('dialog[open]'))dismiss();
+    if(event.key==='Escape'&&!d.querySelector('dialog[open]'))explicitSkip();
   }
   function paint(){
     const s=steps[step];
@@ -112,12 +128,13 @@ export function createGuide(window, getDetails, getCard, openDossier, onDismiss,
     panel.querySelector('.player-guide__label span').textContent=(step+1)+' / '+steps.length;
     next.textContent=s.button;
     skip.textContent='Пропустить';
-    place();
+    place();schedule();
   }
-  next.onclick=()=>{const s=steps[step];if(s.done){dismiss(false);openDossier();return;}if(step===0)onFirstAdvance();step++;paint();next.focus({preventScroll:true});};
-  skip.onclick=()=>{if(mode!=='mobile')dismiss();};
-  close.onclick=()=>{if(mode!=='mobile')dismiss();};
+  next.onclick=()=>{onMetric('step'+(step+1));const s=steps[step];if(s.done){onMetric('dossier_cta');dismiss(false);if(openDossier()===true)onMetric('dossier_open');return;}if(step===0)onFirstAdvance();step++;paint();next.focus({preventScroll:true});};
+  skip.onclick=()=>{if(mode!=='mobile')explicitSkip(true);};
+  close.onclick=()=>{if(mode!=='mobile')explicitSkip(true);};
   d.addEventListener('keydown',escape);window.addEventListener('resize',schedule);window.addEventListener('scroll',schedule,{passive:true});
-  paint();panel.classList.add('guide-ready');
+  d.addEventListener('visibilitychange',schedule);d.addEventListener('close',schedule,true);
+  paint();panel.classList.add('guide-ready');schedule();
   return {clear,step:()=>step,isCurrent:()=>panel.isConnected&&layout===d.querySelector('.cabinet-layout')};
 }

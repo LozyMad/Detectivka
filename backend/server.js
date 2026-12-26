@@ -102,6 +102,8 @@ app.use(bodyParser.json());
 
 // Логирование запросов (для диагностики)
 app.use((req, res, next) => {
+  // Anonymous counters must not create even a per-request path/time application log.
+  if(/^\/api\/player\/onboarding-events\/?$/i.test(req.path))return next();
   const start = Date.now();
   res.on('finish', () => {
     const ms = Date.now() - start;
@@ -213,6 +215,11 @@ app.get('/admin', (req, res) => {
 
 // Централизованная обработка ошибок маршрутов (любая ошибка из роутов попадёт сюда)
 app.use((err, req, res, next) => {
+  // Malformed counter requests may contain arbitrary text; never print them.
+  if(/^\/api\/player\/onboarding-events\/?$/i.test(req.path)){
+    if(!res.headersSent)res.sendStatus(err.status===413?413:400);
+    return;
+  }
   console.error('[Express error]', err);
   console.error(err.stack);
   if (!res.headersSent) {
@@ -231,6 +238,7 @@ database.init().then(async () => {
   } catch (error) {
     console.warn('[Demo] Analytics initialization failed', error.message);
   }
+  try{await require('./services/onboardingFunnelRuntime').init();}catch{console.warn('[Onboarding] Analytics initialization failed');}
   const roomActivity = require('./services/roomActivityRuntime');
   try { await roomActivity.init(); setInterval(()=>roomActivity.prune().catch(()=>console.warn('[Room activity] Cleanup failed')),3600000).unref(); }
   catch {console.warn('[Room activity] Initialization failed');}

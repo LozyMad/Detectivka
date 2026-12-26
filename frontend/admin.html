@@ -11,7 +11,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="css/style.css?v=7" rel="stylesheet">
     <link href="css/admin-players.css?v=1" rel="stylesheet">
-    <link href="css/admin-demo-funnel.css?v=dashboard1" rel="stylesheet">
+    <link href="css/admin-demo-funnel.css?v=onboarding-funnel1" rel="stylesheet">
     <link href="css/houses.css?v=archive1" rel="stylesheet">
     <link href="css/player-scoring.css?v=1" rel="stylesheet">
     <style>
@@ -618,8 +618,8 @@
 <section id="analytics-tab" class="tab-content" style="display:none" data-no-persist aria-labelledby="wsPageTitle">
  <div id="demo-funnel" data-ws-super hidden>
    <div class="funnel-controls">
-     <label>Первый визит за
-       <select aria-label="Период первого визита">
+     <label>Период отчёта
+       <select aria-label="Период статистики">
          <option value="7">7 дней</option>
          <option value="14">14 дней</option>
          <option value="30" selected>30 дней</option>
@@ -635,7 +635,8 @@
      <button type="button" class="btn btn-sm btn-outline-primary">Обновить отчёт</button>
    </div>
    <p role="status" aria-live="polite"></p>
-   <div class="funnel-report"></div>
+   <div id="onboarding-funnel-report" class="funnel-report"></div>
+   <div class="funnel-report" id="demo-funnel-report"></div>
  </div>
 </section>
 
@@ -1822,7 +1823,7 @@
     </div>
     <script src="js/admin.js?v=dashboard1"></script>
     <script src="js/admin-players.js?v=room-activity1"></script>
-    <script src="js/admin-demo-funnel.js?v=organic-source-v1"></script>
+    <script src="js/admin-demo-funnel.js?v=onboarding-funnel1"></script>
     <script src="js/admin-houses.js?v=workspace2"></script>
     <script src="js/admin-enquiries.js?v=2"></script>
     <script src="js/backup.js?v=workspace2"></script>

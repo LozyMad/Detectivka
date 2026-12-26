@@ -55,6 +55,19 @@ router.post('/room-activity',wrap(async(req,res)=>{
   res.sendStatus(204);
 }));
 
+const onboardingFunnel=require('../services/onboardingFunnelRuntime');
+const onboardingRules=require('../services/onboardingFunnel');
+router.post('/onboarding-events',wrap(async(req,res)=>{
+  if(onboardingRules.denied(req.headers))return res.sendStatus(204);
+  if(!onboardingRules.admissible(req))return res.sendStatus(403);
+  if(!onboardingRules.validEvent(req.body))return res.sendStatus(400);
+  // Best effort, strictly aggregate; do not log individual requests or inputs.
+  try{
+    const result=await onboardingFunnel.record(req.body,req.headers);
+    if(result==='limited')return res.sendStatus(429);
+  }catch{}
+  res.sendStatus(204);
+}));
 const allowMetrics = req => req.headers.dnt !== '1' && req.headers['sec-gpc'] !== '1';
 function backgroundMetric(promise) {
   promise.catch(() => console.warn('[Demo] Could not record milestone'));

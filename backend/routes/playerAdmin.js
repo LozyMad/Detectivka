@@ -18,6 +18,18 @@ router.get('/demo-funnel', superAdminRequired, wrap(async (req, res) => {
     res.status(400).json({error: error.message});
   }
 }));
+router.get('/onboarding-funnel',superAdminRequired,wrap(async(req,res)=>{
+  const {days,from,to}=req.query;
+  const period=from!==undefined||to!==undefined
+    ?(days===undefined?{from,to}:null)
+    :days===undefined?30:days==='all'?'all':['7','14','30'].includes(days)?Number(days):null;
+  try{res.json(await require('../services/onboardingFunnelRuntime').report(period));}
+  catch(error){
+    if(error.code==='INVALID_FUNNEL_PERIOD')return res.status(400).json({error:'Invalid date range'});
+    if(error.code==='ONBOARDING_UNAVAILABLE')return res.status(503).json({error:'Analytics unavailable'});
+    throw error;
+  }
+}));
 router.get('/case-feedback',superAdminRequired,wrap(async(req,res)=>res.json(await caseFeedback.list(req.query.page))));
 router.get('/players',wrap(async(req,res)=>res.json(await cabinet.admin.players(req.user,req.query))));
 router.get('/players/:id',wrap(async(req,res)=>res.json(await cabinet.admin.player(req.user,req.params.id))));
