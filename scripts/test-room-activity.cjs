@@ -141,8 +141,12 @@ test('rollout defaults off, explicit valid cutoff is required, emergency off and
  await service.init();
  const keys=['NODE_ENV','ROOM_ACTIVITY_ANALYTICS','ROOM_ACTIVITY_NOTICE_BEFORE','ROOM_ACTIVITY_TEST_ROOM_ID'];
  const prior=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ const rollout=require('../backend/config/roomActivityRollout.json');
+ const savedRollout={...rollout};
  try{
   process.env.NODE_ENV='production';delete process.env.ROOM_ACTIVITY_ANALYTICS;delete process.env.ROOM_ACTIVITY_NOTICE_BEFORE;delete process.env.ROOM_ACTIVITY_TEST_ROOM_ID;
+  assert.equal(service.available(1),savedRollout.enabled===true);
+  rollout.enabled=false;rollout.noticeBefore=null;
   assert.equal(service.available(1),false);
   process.env.ROOM_ACTIVITY_ANALYTICS='1';process.env.ROOM_ACTIVITY_NOTICE_BEFORE='invalid';
   assert.equal(service.available(1),false);
@@ -151,5 +155,5 @@ test('rollout defaults off, explicit valid cutoff is required, emergency off and
   process.env.ROOM_ACTIVITY_ANALYTICS='0';assert.equal(service.available(1),false);
   process.env.NODE_ENV='test';process.env.ROOM_ACTIVITY_ANALYTICS='1';assert.equal(service.available(1),false);
   process.env.ROOM_ACTIVITY_TEST_ROOM_ID='1';assert.equal(service.available(1),true);assert.equal(service.available(2),false);
- }finally{for(const k of keys)if(prior[k]===undefined)delete process.env[k];else process.env[k]=prior[k];}
+ }finally{Object.assign(rollout,savedRollout);for(const k of keys)if(prior[k]===undefined)delete process.env[k];else process.env[k]=prior[k];}
 });

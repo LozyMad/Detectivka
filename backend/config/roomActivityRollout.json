@@ -1,6 +1,6 @@
 {
-  "enabled": false,
-  "noticeBefore": null,
+  "enabled": true,
+  "noticeBefore": "2026-12-26T12:08:35Z",
   "policyVersion": "player-privacy-2026-12-26-v1",
   "consentVersion": "room-activity-2026-12-26-v1"
 }
